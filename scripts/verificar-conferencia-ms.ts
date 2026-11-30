@@ -8,6 +8,7 @@
  * Rodar:  npx tsx scripts/verificar-conferencia-ms.ts
  */
 import type { ConferenciaMS } from "../src/components/InsumoCard";
+import { insumosEmUsoNosRoteiros } from "../src/utils/dietaCalc";
 import {
   calcPercentualMS,
   calcPesoLiquido,
@@ -83,6 +84,35 @@ checar("empate de data: vence a última gravada",
   msVigente([{ id: "x", data: "2026-10-05", percentualMS: 30 }, { id: "y", data: "2026-10-05", percentualMS: 35 }]), 35);
 checar("data da última finalizada", dataUltimaConferencia(confs), "2026-10-20");
 checar("data da última: só em andamento → null", dataUltimaConferencia([confs[2]]), null);
+
+console.log("\nInsumos em uso (alertas do dashboard)");
+{
+  const dietas = [
+    { id: "d1", ativo: true, insumos: [{ insumoId: "silagem", percentual: 40 }, { insumoId: "milho", percentual: 60 }] },
+    { id: "d2", ativo: false, insumos: [{ insumoId: "bagaco", percentual: 100 }] },
+    { id: "d3", insumos: [{ insumoId: "ddg", percentual: 100 }] },
+    { id: "d4", ativo: true, insumos: [{ insumoId: "ureia", percentual: 100 }] },
+    { id: "d5", ativo: true, insumos: [{ insumoId: "caroco", percentual: 100 }] },
+    { id: "d6", ativo: true, insumos: [{ insumoId: "milho", percentual: 100 }, { insumoId: "nucleo", percentual: 0 }] },
+  ];
+  const roteiros = [
+    { dietaId: "d1", ativo: true },
+    { dietaId: "d2", ativo: true },
+    { dietaId: "d3" },
+    { dietaId: "d4", ativo: false },
+    { dietaId: "d6", ativo: true },
+    { dietaId: "", ativo: true },
+  ];
+  const emUso = insumosEmUsoNosRoteiros(dietas, roteiros);
+  checar("dieta ativa em roteiro ativo entra", emUso.has("silagem") && emUso.has("milho"), true);
+  checar("dieta inativa fica de fora mesmo em roteiro", emUso.has("bagaco"), false);
+  checar("cadastro antigo sem 'ativo' conta como ativo", emUso.has("ddg"), true);
+  checar("roteiro inativo não conta", emUso.has("ureia"), false);
+  checar("dieta sem roteiro não conta", emUso.has("caroco"), false);
+  checar("inclusão zerada não conta", emUso.has("nucleo"), false);
+  checar("insumo repetido em duas dietas aparece uma vez", emUso.size, 3);
+  checar("sem roteiros → nenhum insumo", insumosEmUsoNosRoteiros(dietas, []).size, 0);
+}
 
 console.log(falhas === 0 ? "\nTudo certo." : `\n${falhas} falha(s).`);
 if (falhas > 0) process.exit(1);

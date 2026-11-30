@@ -1,3 +1,4 @@
+import { DatePickerInput } from "@/components/DatePickerInput";
 import { DrawerSceneWrapper } from "@/components/drawe-scene-wrapper";
 import { DrawerToggleButton } from "@/components/DrawerToggleButton";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
@@ -12,6 +13,7 @@ import {
   gerarXlsxRelatorioHistoricoLotes,
   HistoricoLoteRow,
 } from "@/services/relatorioHistoricoLotes";
+import { getHojeStr } from "@/utils/loteCalcCore";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useMemo, useState } from "react";
@@ -68,6 +70,8 @@ export default function RelatorioHistorico() {
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
   const [loteFiltro, setLoteFiltro] = useState("");
+  const [dataFiltro, setDataFiltro] = useState<Date | null>(null);
+  const dataFiltroStr = dataFiltro ? getHojeStr(dataFiltro) : "";
   const [sortKey, setSortKey] = useState<ColumnKey>("data");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [exportando, setExportando] = useState(false);
@@ -110,6 +114,14 @@ export default function RelatorioHistorico() {
     }
   }
 
+  // Abre o filtro de data já no último dia com histórico — é o que costuma
+  // ser exportado — em vez de hoje, que pode ainda não ter trato lançado.
+  function abrirFiltroData() {
+    const ultima = rows.reduce((max, r) => (r.data > max ? r.data : max), "");
+    const [y, m, d] = ultima.split("-").map(Number);
+    setDataFiltro(y && m && d ? new Date(y, m - 1, d) : new Date());
+  }
+
   async function exportarExcel() {
     if (visibleRows.length === 0) return;
     setExportando(true);
@@ -118,7 +130,9 @@ export default function RelatorioHistorico() {
       const bytes = gerarXlsxRelatorioHistoricoLotes(visibleRows);
       await progressoExportar.rastrear(
         salvarArquivo(
-          `relatorio-historico-lotes.xlsx`,
+          dataFiltroStr
+            ? `relatorio-historico-lotes-${dataFiltroStr}.xlsx`
+            : `relatorio-historico-lotes.xlsx`,
           bytes,
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
@@ -137,6 +151,9 @@ export default function RelatorioHistorico() {
     if (loteFiltro) {
       filtered = filtered.filter((r) => `${r.loteNumero}` === loteFiltro);
     }
+    if (dataFiltroStr) {
+      filtered = filtered.filter((r) => r.data === dataFiltroStr);
+    }
     const sorted = [...filtered].sort((a, b) => {
       const valueA = a[sortKey];
       const valueB = b[sortKey];
@@ -150,7 +167,7 @@ export default function RelatorioHistorico() {
       return sortDir === "asc" ? comparison : -comparison;
     });
     return sorted;
-  }, [rows, loteFiltro, sortKey, sortDir]);
+  }, [rows, loteFiltro, dataFiltroStr, sortKey, sortDir]);
 
   const tableWidth = COLUMNS.reduce((acc, c) => acc + c.width, 0);
 
@@ -215,7 +232,7 @@ export default function RelatorioHistorico() {
         </Text>
 
         <View style={styles.toolbarRow}>
-          <View style={{ flex: 1, maxWidth: 280 }}>
+          <View style={{ flex: 1, minWidth: 160, maxWidth: 280 }}>
             <Select
               placeholder="Filtrar por lote"
               value={loteFiltro}
@@ -223,6 +240,29 @@ export default function RelatorioHistorico() {
               onSelect={setLoteFiltro}
             />
           </View>
+          {dataFiltro ? (
+            <View style={styles.dataFiltroRow}>
+              <View style={{ width: 140 }}>
+                <DatePickerInput value={dataFiltro} onChange={setDataFiltro} />
+              </View>
+              <TouchableOpacity
+                style={styles.btnLimparData}
+                onPress={() => setDataFiltro(null)}
+                accessibilityLabel="Mostrar todas as datas"
+              >
+                <Feather name="x" size={18} color="#666" />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.btnData}
+              onPress={abrirFiltroData}
+              disabled={loading}
+            >
+              <Feather name="calendar" size={16} color="#666" />
+              <Text style={styles.btnDataTexto}>Selecionar data</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={[styles.btnExportar, { borderColor: primaryColor }]}
             onPress={exportarExcel}
@@ -244,10 +284,14 @@ export default function RelatorioHistorico() {
         ) : visibleRows.length === 0 ? (
           <View style={styles.emptyState}>
             <Feather name="alert-circle" size={48} color="#DCDCDC" />
-            <Text style={styles.emptyStateText}>Sem dados de histórico.</Text>
-            <Text style={styles.emptyStateSubtext}>
-              Execute o mapa de trato para gerar dados de consumo e custos.
+            <Text style={styles.emptyStateText}>
+              {rows.length === 0 ? "Sem dados de histórico." : "Nenhum registro para o filtro selecionado."}
             </Text>
+            {rows.length === 0 && (
+              <Text style={styles.emptyStateSubtext}>
+                Execute o mapa de trato para gerar dados de consumo e custos.
+              </Text>
+            )}
           </View>
         ) : (
           <View style={[styles.tableContainer, { marginTop: 16 }]}>
@@ -290,9 +334,35 @@ const styles = StyleSheet.create({
   },
   toolbarRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "flex-end",
     gap: 12,
     marginTop: 16,
+  },
+  dataFiltroRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  btnLimparData: {
+    height: 48,
+    paddingHorizontal: 8,
+    justifyContent: "center",
+  },
+  btnData: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: 48,
+    borderWidth: 1,
+    borderColor: "#DCDCDC",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    backgroundColor: "#FFF",
+  },
+  btnDataTexto: {
+    fontSize: 14,
+    color: "#666",
   },
   btnExportar: {
     flexDirection: "row",

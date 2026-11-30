@@ -4,6 +4,7 @@ import {
   calcularConsumoUltimoDia,
   isEstoqueBaixo,
 } from "@/utils/insumoAutonomia";
+import { formatarKg, formatarReais } from "@/utils/insumoMovimentacoes";
 import { Feather } from "@expo/vector-icons";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -12,6 +13,7 @@ export type Compra = {
   data: string;
   quantidade: number;
   precoKg: number;
+  observacao?: string;
 };
 
 export type Saida = {
@@ -22,6 +24,7 @@ export type Saida = {
   origem: string;
   roteiroId: string;
   roteiroNumero: number;
+  observacao?: string;
 };
 
 /** Uma repesagem da amostra durante a secagem. Pesos em gramas. */
@@ -64,6 +67,11 @@ export type Insumo = {
 
 type InsumoCardProps = {
   insumo: Insumo;
+  /**
+   * Layout em uma linha só (nome | indicadores | ações), para quando a lista
+   * tem largura sobrando. Sem ele o card empilha em duas linhas.
+   */
+  largo?: boolean;
   onEdit: (insumo: Insumo) => void;
   onDelete: (insumo: Insumo) => void;
   onCompras: (insumo: Insumo) => void;
@@ -105,6 +113,7 @@ export function calcularPrecoMedio(compras: Compra[], saidas: Saida[] = []): num
 
 export function InsumoCard({
   insumo,
+  largo = false,
   onEdit,
   onDelete,
   onCompras,
@@ -117,83 +126,117 @@ export function InsumoCard({
   const autonomiaDias = calcularAutonomiaDias(estoque, consumoUltimoDia);
   const estoqueBaixo = isEstoqueBaixo(autonomiaDias, insumo.autonomiaMinimaDias);
   const secagemEmAndamento = insumo.conferencias.some((c) => c.finalizada === false);
+  const mostrarConferencias = insumo.materiaSecaVariavel && !!onConferencias;
+
+  const indicadores: { rotulo: string; valor: string; largura: number; alerta?: boolean }[] = [
+    {
+      rotulo: "Matéria seca",
+      valor: `${String(insumo.percentualMateriaSeca).replace(".", ",")}%`,
+      largura: 84,
+    },
+    { rotulo: "Estoque", valor: estoque > 0 ? formatarKg(Math.round(estoque)) : "-", largura: 100 },
+    { rotulo: "Preço médio", valor: precoMedio > 0 ? formatarReais(precoMedio) : "-", largura: 88 },
+    {
+      rotulo: "Autonomia",
+      valor: autonomiaDias !== null ? `${Math.floor(autonomiaDias)} dias` : "-",
+      largura: 84,
+      alerta: estoqueBaixo,
+    },
+  ];
+
+  const identificacao = (
+    <View style={styles.identificacao}>
+      <Text style={styles.nome} numberOfLines={2}>
+        {insumo.nome}
+      </Text>
+      {insumo.materiaSecaVariavel && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>MS Variável</Text>
+        </View>
+      )}
+      {secagemEmAndamento && (
+        <View style={[styles.badge, styles.badgeAndamento]}>
+          <Text style={[styles.badgeText, styles.badgeAndamentoText]}>Secagem em andamento</Text>
+        </View>
+      )}
+      {estoqueBaixo && (
+        <View style={[styles.badge, styles.badgeAlerta]}>
+          <Text style={[styles.badgeText, styles.badgeAlertaText]}>Estoque baixo</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const acoes = (
+    <View style={styles.actions}>
+      {mostrarConferencias ? (
+        <TouchableOpacity
+          style={styles.actionButton}
+          activeOpacity={0.7}
+          accessibilityLabel="Conferências de MS"
+          onPress={() => onConferencias?.(insumo)}
+        >
+          <Feather name="droplet" size={16} color="#E65100" />
+        </TouchableOpacity>
+      ) : (
+        // No layout largo o espaço fica reservado para as ações alinharem em coluna
+        largo && <View style={styles.actionPlaceholder} />
+      )}
+      <TouchableOpacity
+        style={styles.actionButton}
+        activeOpacity={0.7}
+        accessibilityLabel="Compras e movimentações"
+        onPress={() => onCompras(insumo)}
+      >
+        <Feather name="shopping-cart" size={16} color="#2E7D32" />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.actionButton}
+        activeOpacity={0.7}
+        accessibilityLabel="Editar insumo"
+        onPress={() => onEdit(insumo)}
+      >
+        <Feather name="edit-2" size={16} color={primaryColor} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.actionButton}
+        activeOpacity={0.7}
+        accessibilityLabel="Excluir insumo"
+        onPress={() => onDelete(insumo)}
+      >
+        <Feather name="trash-2" size={16} color="#E53935" />
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderIndicador = (ind: (typeof indicadores)[number]) => (
+    <View key={ind.rotulo} style={largo ? { width: ind.largura } : styles.statEmpilhado}>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {ind.rotulo}
+      </Text>
+      <Text style={[styles.statValue, ind.alerta && styles.statValueAlerta]} numberOfLines={1}>
+        {ind.valor}
+      </Text>
+    </View>
+  );
+
+  if (largo) {
+    return (
+      <View style={[styles.card, styles.cardLargo, estoqueBaixo && styles.cardAlerta]}>
+        {identificacao}
+        {indicadores.map(renderIndicador)}
+        {acoes}
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.card}>
-      <View style={styles.content}>
-        <View style={styles.topRow}>
-          <Text style={styles.nome}>{insumo.nome}</Text>
-          {insumo.materiaSecaVariavel && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>MS Variável</Text>
-            </View>
-          )}
-          {secagemEmAndamento && (
-            <View style={[styles.badge, styles.badgeAndamento]}>
-              <Text style={[styles.badgeText, styles.badgeAndamentoText]}>
-                Secagem em andamento
-              </Text>
-            </View>
-          )}
-        </View>
-        <Text style={styles.detalhe}>
-          Matéria Seca: {insumo.percentualMateriaSeca}%
-        </Text>
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>Estoque</Text>
-            <Text style={styles.statValue}>
-              {estoque > 0 ? `${estoque.toLocaleString("pt-BR")} kg` : "-"}
-            </Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>Preço Médio</Text>
-            <Text style={styles.statValue}>
-              {precoMedio > 0
-                ? `R$ ${precoMedio.toFixed(2).replace(".", ",")}`
-                : "-"}
-            </Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>Autonomia</Text>
-            <Text style={[styles.statValue, estoqueBaixo && styles.statValueAlerta]}>
-              {autonomiaDias !== null ? `${Math.floor(autonomiaDias)} dias` : "-"}
-            </Text>
-          </View>
-        </View>
+    <View style={[styles.card, estoqueBaixo && styles.cardAlerta]}>
+      <View style={styles.topRow}>
+        {identificacao}
+        {acoes}
       </View>
-      <View style={styles.actions}>
-        {insumo.materiaSecaVariavel && onConferencias && (
-          <TouchableOpacity
-            style={styles.actionButton}
-            activeOpacity={0.7}
-            onPress={() => onConferencias(insumo)}
-          >
-            <Feather name="droplet" size={18} color="#E65100" />
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onCompras(insumo)}
-        >
-          <Feather name="shopping-cart" size={18} color="#2E7D32" />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onEdit(insumo)}
-        >
-          <Feather name="edit-2" size={18} color={primaryColor} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onDelete(insumo)}
-        >
-          <Feather name="trash-2" size={18} color="#E53935" />
-        </TouchableOpacity>
-      </View>
+      <View style={styles.statsRow}>{indicadores.map(renderIndicador)}</View>
     </View>
   );
 }
@@ -201,22 +244,37 @@ export function InsumoCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: "#F5F5F5",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "flex-start",
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: "transparent",
   },
-  content: {
-    flex: 1,
+  cardLargo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  cardAlerta: {
+    borderLeftColor: "#E53935",
   },
   topRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
-    marginBottom: 4,
+  },
+  identificacao: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 8,
+    rowGap: 4,
   },
   nome: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "700",
     color: "#1a1a1a",
     flexShrink: 1,
@@ -238,19 +296,20 @@ const styles = StyleSheet.create({
   badgeAndamentoText: {
     color: "#1565C0",
   },
-  detalhe: {
-    fontSize: 13,
-    color: "#888",
-    marginTop: 2,
+  badgeAlerta: {
+    backgroundColor: "#FFEBEE",
+  },
+  badgeAlertaText: {
+    color: "#C62828",
   },
   statsRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     marginTop: 8,
-    gap: 16,
+    gap: 8,
   },
-  stat: {
-    alignItems: "center",
+  statEmpilhado: {
+    flex: 1,
+    minWidth: 0,
   },
   statLabel: {
     fontSize: 11,
@@ -265,15 +324,19 @@ const styles = StyleSheet.create({
     color: "#E53935",
   },
   actions: {
-    flexDirection: "column",
-    gap: 8,
+    flexDirection: "row",
+    gap: 4,
   },
   actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
+  },
+  actionPlaceholder: {
+    width: 34,
+    height: 34,
   },
 });

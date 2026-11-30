@@ -1,7 +1,7 @@
 import { calcularPesoMedioInicial, Movimentacao } from "@/components/LoteCard";
 import type { RastreadorProgresso } from "@/hooks/useProgresso";
 import { getCollection } from "@/services/firestoreService";
-import { gerarXlsx } from "@/services/xlsx";
+import { gerarXlsx, serialDataXlsx } from "@/services/xlsx";
 
 export type HistoricoLoteRow = {
   loteId: string;
@@ -25,6 +25,7 @@ type MsPorLoteEntry = {
   totalMS?: number;
   cmsRealizado?: number;
   gmdReal?: number;
+  dieta?: string; // só no histórico migrado da planilha (um doc por dia, dieta por lote)
 };
 
 type CustoPorLoteEntry = {
@@ -87,7 +88,7 @@ export async function buscarRelatorioHistoricoLotes(
     const h = hDoc.data();
     const data = h.data as string | undefined;
     if (!data) continue;
-    const dieta = (h.dietaNome as string) ?? "-";
+    const dietaDoc = (h.dietaNome as string) ?? "";
     const msPorLote = (h.msPorLote ?? []) as MsPorLoteEntry[];
     const custoPorLote = (h.custoPorLote ?? []) as CustoPorLoteEntry[];
 
@@ -101,7 +102,7 @@ export async function buscarRelatorioHistoricoLotes(
       const ms = msPorLote.find((m) => m.loteId === loteId);
       const custo = custoPorLote.find((c) => c.loteId === loteId);
       const prev = entriesPorLote.get(loteId) ?? [];
-      prev.push({ data, dieta, ms, custo });
+      prev.push({ data, dieta: ms?.dieta || dietaDoc || "-", ms, custo });
       entriesPorLote.set(loteId, prev);
     }
   }
@@ -167,16 +168,20 @@ function dataBr(iso: string): string {
 }
 
 /**
- * Planilha do relatório histórico em .xlsx, pensada para ser consumida pelo
- * Power BI: números ficam como número (sem "R$"/"%"), não como texto formatado.
+ * Planilha do relatório histórico em .xlsx, no layout da planilha de controle:
+ * "Lote N", data como data (29-nov), CMS em % e faturamento em R$.
+ *
+ * Data, "%" e "R$" são formato de célula — o valor gravado continua número, e
+ * o Power BI lê como número, não como texto formatado.
  */
 export function gerarXlsxRelatorioHistoricoLotes(rows: HistoricoLoteRow[]): Uint8Array {
   const linhas = rows.map((r) => [
-    r.loteNumero,
-    dataBr(r.data),
+    `Lote ${r.loteNumero}`,
+    serialDataXlsx(r.data) ?? dataBr(r.data),
     r.quantidade,
     r.dieta,
-    r.cmsPctPV,
+    // cmsPctPV está em escala 0–100; o formato percentual do Excel espera fração
+    r.cmsPctPV / 100,
     r.gmdCalculado,
     r.consumoMS,
     r.consumoPrevistoMO,
@@ -189,6 +194,20 @@ export function gerarXlsxRelatorioHistoricoLotes(rows: HistoricoLoteRow[]): Uint
     nome: "Relatório Histórico",
     cabecalho: COLUNAS_RELATORIO_HISTORICO,
     linhas,
-    larguras: [8, 12, 12, 16, 10, 14, 12, 16, 16, 12, 14],
+    larguras: [10, 10, 12, 16, 11, 15, 13, 30, 31, 16, 18],
+    formatos: [
+      undefined,
+      "data",
+      undefined,
+      undefined,
+      "percentual",
+      undefined,
+      "decimal",
+      "decimal",
+      "decimal",
+      "moeda",
+      "decimal",
+    ],
+    filtro: true,
   });
 }

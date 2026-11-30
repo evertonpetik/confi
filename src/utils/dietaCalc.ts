@@ -75,6 +75,31 @@ export function resolverMSDieta(
 }
 
 /**
+ * IDs dos insumos em uso: os que entram (inclusão > 0) em alguma dieta ativa
+ * que esteja em um roteiro ativo. É o recorte dos alertas do dashboard —
+ * insumo parado no cadastro não precisa de conferência de MS nem de reposição.
+ *
+ * `ativo` ausente (cadastros antigos) conta como ativo, igual às telas.
+ */
+export function insumosEmUsoNosRoteiros(
+  dietas: { id: string; ativo?: boolean; insumos?: { insumoId: string; percentual: number }[] }[],
+  roteiros: { dietaId?: string; ativo?: boolean }[]
+): Set<string> {
+  const dietasEmRoteiro = new Set<string>();
+  for (const r of roteiros) {
+    if (r.ativo !== false && r.dietaId) dietasEmRoteiro.add(r.dietaId);
+  }
+  const emUso = new Set<string>();
+  for (const d of dietas) {
+    if (d.ativo === false || !dietasEmRoteiro.has(d.id)) continue;
+    for (const di of d.insumos ?? []) {
+      if (di.insumoId && di.percentual > 0) emUso.add(di.insumoId);
+    }
+  }
+  return emUso;
+}
+
+/**
  * kg de matéria natural de cada insumo para `kgMSTotal` kg de MS da dieta.
  * Útil para conferir a formulação: moInsumo = kgMS × p_i / MS_i.
  */

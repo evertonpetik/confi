@@ -27,7 +27,7 @@ import {
   isEstoqueBaixo,
 } from "@/utils/insumoAutonomia";
 import { calcQtdNaData, escolherLeituraMaisRecente } from "@/utils/loteCalcCore";
-import { resolverMSDieta } from "@/utils/dietaCalc";
+import { insumosEmUsoNosRoteiros, resolverMSDieta } from "@/utils/dietaCalc";
 import { calcPesoMedio, CMS_INICIAL, getBaseCmsLeitura } from "@/utils/mapaTratoCalc";
 import { compararPiquetes } from "@/utils/piqueteOrdenacao";
 import { Feather } from "@expo/vector-icons";
@@ -466,6 +466,18 @@ export default function Home() {
       roteirosAtivos.sort((a, b) => a.numero - b.numero);
       setRoteiros(roteirosAtivos);
 
+      // Os alertas de MS vencida e de estoque baixo valem só para os insumos
+      // de dietas ativas que estão em roteiros ativos
+      const insumosEmUso = insumosEmUsoNosRoteiros(
+        dietasSnap.docs.map((d) => ({
+          id: d.id,
+          ativo: d.data().ativo,
+          insumos: d.data().insumos ?? [],
+        })),
+        roteirosSnap.docs.map((r) => ({ dietaId: r.data().dietaId, ativo: r.data().ativo }))
+      );
+      const insumosDocsEmUso = insumosSnap.docs.filter((d) => insumosEmUso.has(d.id));
+
       // Verificar conferências de MS vencidas
       const tempoMSParam = parametrosSnap.docs.find(
         (d) => d.data().descricao === "tempoMS"
@@ -476,7 +488,7 @@ export default function Home() {
         const hojeMs = new Date().getTime();
         const vencidos: string[] = [];
 
-        const insumosComMS = insumosSnap.docs.filter((d) => d.data().materiaSecaVariavel);
+        const insumosComMS = insumosDocsEmUso.filter((d) => d.data().materiaSecaVariavel);
         progresso.adicionarEtapas(insumosComMS.length);
         const confSnaps = await Promise.all(
           insumosComMS.map((insumoDoc) => progresso.rastrear(getCollection("insumos", insumoDoc.id, "conferencias")))
@@ -517,20 +529,20 @@ export default function Home() {
         setInsumosVencidos([]);
       }
 
-      // Calcular autonomia de estoque de todos os insumos
+      // Calcular autonomia de estoque dos insumos em uso
       {
-        progresso.adicionarEtapas(insumosSnap.docs.length * 2);
+        progresso.adicionarEtapas(insumosDocsEmUso.length * 2);
         const [comprasSnaps, saidasSnaps] = await Promise.all([
           Promise.all(
-            insumosSnap.docs.map((insumoDoc) => progresso.rastrear(getCollection("insumos", insumoDoc.id, "compras")))
+            insumosDocsEmUso.map((insumoDoc) => progresso.rastrear(getCollection("insumos", insumoDoc.id, "compras")))
           ),
           Promise.all(
-            insumosSnap.docs.map((insumoDoc) => progresso.rastrear(getCollection("insumos", insumoDoc.id, "saidas")))
+            insumosDocsEmUso.map((insumoDoc) => progresso.rastrear(getCollection("insumos", insumoDoc.id, "saidas")))
           ),
         ]);
 
         const baixo: { id: string; nome: string; estoque: number; autonomiaDias: number }[] = [];
-        insumosSnap.docs.forEach((insumoDoc, idx) => {
+        insumosDocsEmUso.forEach((insumoDoc, idx) => {
           const insumoData = insumoDoc.data();
           const compras = comprasSnaps[idx].docs.map((d) => d.data() as { quantidade: number; precoKg: number; data: string });
           const saidas = saidasSnaps[idx].docs.map((d) => d.data() as { quantidade: number; precoKg: number; data: string });

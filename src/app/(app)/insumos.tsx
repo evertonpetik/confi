@@ -1,4 +1,4 @@
-import { CompraFormModal } from "@/components/CompraFormModal";
+import { CompraDados, CompraFormModal } from "@/components/CompraFormModal";
 import { ConferenciaMSDados, ConferenciaMSModal } from "@/components/ConferenciaMSModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DrawerSceneWrapper } from "@/components/drawe-scene-wrapper";
@@ -38,6 +38,9 @@ import {
   View,
 } from "react-native";
 
+/** A partir desta largura o card cabe em uma linha: nome | indicadores | ações. */
+const LARGURA_MIN_CARD_LARGO = 760;
+
 export default function Insumos() {
   const { primaryColor } = useTheme();
   const { isTablet, isDesktop, maxWidthContent, containerPadding, titleFontSize, headerPaddingTop } = useResponsive();
@@ -55,6 +58,10 @@ export default function Insumos() {
 
   const [conferenciaVisible, setConferenciaVisible] = useState(false);
   const [conferenciaInsumo, setConferenciaInsumo] = useState<Insumo | null>(null);
+
+  // Largura útil da lista (medida no cabeçalho, que já está na tela durante o
+  // carregamento): decide entre o card em uma linha e o empilhado.
+  const [larguraLista, setLarguraLista] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -183,7 +190,7 @@ export default function Insumos() {
 
   async function handleAddCompra(
     insumoId: string,
-    compraData: Omit<Compra, "id">
+    compraData: CompraDados
   ) {
     try {
       const docRef = await addDocument(
@@ -205,7 +212,24 @@ export default function Insumos() {
       );
     } catch (error) {
       console.error("Erro ao adicionar compra:", error);
-      Alert.alert("Erro", "Não foi possível adicionar a compra.");
+      Aviso.alert("Erro", "Não foi possível adicionar a compra.");
+    }
+  }
+
+  async function handleUpdateCompra(insumoId: string, compraId: string, compraData: CompraDados) {
+    try {
+      // updateDocument (merge): preserva campos que o formulário não edita,
+      // como a observação das compras migradas da planilha.
+      await updateDocument(["insumos", insumoId, "compras"], compraId, compraData);
+      const atualizar = (i: Insumo): Insumo =>
+        i.id === insumoId
+          ? { ...i, compras: i.compras.map((c) => (c.id === compraId ? { ...c, ...compraData } : c)) }
+          : i;
+      setInsumos((prev) => prev.map(atualizar));
+      setCompraInsumo((prev) => (prev ? atualizar(prev) : prev));
+    } catch (error) {
+      console.error("Erro ao atualizar compra:", error);
+      Aviso.alert("Erro", "Não foi possível atualizar a compra.");
     }
   }
 
@@ -226,7 +250,7 @@ export default function Insumos() {
       );
     } catch (error) {
       console.error("Erro ao excluir compra:", error);
-      Alert.alert("Erro", "Não foi possível excluir a compra.");
+      Aviso.alert("Erro", "Não foi possível excluir a compra.");
     }
   }
 
@@ -330,7 +354,10 @@ export default function Insumos() {
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.container, { padding: containerPadding }, isTablet && !isDesktop && { maxWidth: maxWidthContent, alignSelf: "center" as const, width: "100%" }]}>
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View
+              style={[styles.header, { paddingTop: headerPaddingTop }]}
+              onLayout={(e) => setLarguraLista(e.nativeEvent.layout.width)}
+            >
               <Text style={[styles.title, { fontSize: titleFontSize, flex: 1 }]} numberOfLines={1}>Insumos</Text>
               {!isDesktop && <DrawerToggleButton tintColor="#000000" />}
             </View>
@@ -365,6 +392,7 @@ export default function Insumos() {
                   <InsumoCard
                     key={insumo.id}
                     insumo={insumo}
+                    largo={larguraLista >= LARGURA_MIN_CARD_LARGO}
                     onEdit={handleEdit}
                     onDelete={handleDeleteRequest}
                     onCompras={handleCompras}
@@ -391,6 +419,7 @@ export default function Insumos() {
         visible={compraVisible}
         insumo={compraInsumo}
         onAddCompra={handleAddCompra}
+        onUpdateCompra={handleUpdateCompra}
         onDeleteCompra={handleDeleteCompra}
         onClose={() => {
           setCompraVisible(false);
@@ -465,6 +494,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

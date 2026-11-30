@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { gerarXlsxPlanilhaCampo, gerarCsvPlanilhaCampo } from "../src/services/planilhaCampo";
 import { Bovino, CategoriaBovino, GTA, ProcessoMangueiro } from "../src/services/weighing.types";
 import { montarPacoteCertificadora, resumirFechamento } from "../src/services/fechamentoProcesso";
+import { gerarXlsx, serialDataXlsx } from "../src/services/xlsx";
 import { base64ParaBytes, bytesParaBase64, criarZip, textoParaBytes } from "../src/services/zip";
 
 let falhas = 0;
@@ -235,6 +236,45 @@ console.log("\n6. CSV continua saindo no layout de 6 colunas");
 const csv = gerarCsvPlanilhaCampo(animais).replace(/^﻿/, "").split("\n");
 checar("cabeçalho", csv[0], "Sisbov;Manejo;Sexo;Raca;DataNasc;Data identificação");
 checar("linha 1", csv[1], "105500508078035;807803;M;NE;05/01/2025;21/07/2026");
+
+console.log("\n7. Formatos numéricos e filtro (relatório histórico)");
+{
+  const comFormato = gerarXlsx(
+    {
+      nome: "Relatório Histórico",
+      cabecalho: ["Lote", "Data", "CMS % PV", "Consumo MS", "Faturamento", "GMD"],
+      linhas: [
+        ["Lote 17", serialDataXlsx("2026-11-29"), 0.0172, 8.77, 197.13, 1.336208373],
+        ["Lote 40", "sem data", 0.0167, 10.93, 504.28, 0],
+      ],
+      formatos: [undefined, "data", "percentual", "decimal", "moeda", undefined],
+      filtro: true,
+    },
+    QUANDO
+  );
+  const caminhoFormato = join(dir, "formatos.xlsx");
+  writeFileSync(caminhoFormato, comFormato);
+  const folha = lerDoZip(caminhoFormato, "xl/worksheets/sheet1.xml");
+  const estilos = lerDoZip(caminhoFormato, "xl/styles.xml");
+
+  checar("29/11/2026 vira o número de série 46355", serialDataXlsx("2026-11-29"), 46355);
+  checar("data inválida não vira número", serialDataXlsx("29/11/2026"), undefined);
+  checar("data sai como número com estilo de data", folha.includes('<c r="B2" s="2"><v>46355</v></c>'), true);
+  checar("percentual sai como fração com estilo %", folha.includes('<c r="C2" s="3"><v>0.0172</v></c>'), true);
+  checar("decimal com estilo de 2 casas", folha.includes('<c r="D2" s="4"><v>8.77</v></c>'), true);
+  checar("faturamento é número com estilo R$", folha.includes('<c r="E2" s="5"><v>197.13</v></c>'), true);
+  checar("coluna sem formato fica sem estilo", folha.includes('<c r="F2"><v>1.336208373</v></c>'), true);
+  checar("texto em coluna formatada não recebe estilo", folha.includes('<c r="B3" t="inlineStr">'), true);
+  checar("filtro cobre cabeçalho e dados", folha.includes('<autoFilter ref="A1:F3"/>'), true);
+  checar("6 estilos de célula", estilos.includes('<cellXfs count="6">'), true);
+  checar("formato contábil em R$ declarado", estilos.includes('numFmtId="164" formatCode="_-&quot;R$&quot;\\ * #,##0.00_-;'), true);
+  checar("data com hífen fixo (29-nov)", estilos.includes('numFmtId="165" formatCode="d\\-mmm"'), true);
+  checar(
+    "planilha sem formatos continua sem filtro",
+    lerDoZip(caminhoXlsx, "xl/worksheets/sheet1.xml").includes("autoFilter"),
+    false
+  );
+}
 
 console.log(
   falhas === 0

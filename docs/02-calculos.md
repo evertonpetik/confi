@@ -362,10 +362,14 @@ consumoUltimoDia = Σ quantidade das saídas na data mais recente
 autonomiaDias    = consumoUltimoDia > 0 ? estoque / consumoUltimoDia : null
 estoqueBaixo     = autonomiaDias ≠ null e autonomiaMinimaDias > 0 e autonomiaDias ≤ autonomiaMinimaDias
 ```
+No dashboard o alerta de estoque baixo só considera os **insumos em uso** (ver 7.4); o destaque no card da tela de Insumos continua valendo para todos.
 
 ### 7.4 Conferência de MS vencida (dashboard)
 ```
-tempoMS (parâmetro, dias) > 0:
+insumosEmUso = insumos com inclusão > 0 em dieta ativa que está em roteiro ativo
+               (utils/dietaCalc.ts → insumosEmUsoNosRoteiros; `ativo` ausente = ativo)
+
+tempoMS (parâmetro, dias) > 0, só para insumosEmUso:
    insumo com materiaSecaVariavel e sem conferência finalizada → vencido
    floor((hoje − dataUltimaConferenciaFinalizada) / 1 dia) ≥ tempoMS → vencido
 ```

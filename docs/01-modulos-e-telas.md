@@ -46,7 +46,7 @@ Na primeira abertura de cada fazenda executa `prefetchAllData` (21 coleções + 
 Painel principal do confinamento. Lê `lotes` (+ `movimentacoes`, `leituras`, `embarquesAgendados`), `historicoMapaTrato`, `insumos` (+ `compras`, `saidas`, `conferencias`), `parametros`, `roteiros`, `dietas`.
 
 - **KPIs**: lotes ativos, total de animais, entradas, vendas, mortes.
-- **Alertas**: insumos com conferência de MS vencida (parâmetro `tempoMS` em dias — só conferências *finalizadas* contam); insumos com estoque baixo (autonomia ≤ `autonomiaMinimaDias`); embarques agendados para hoje.
+- **Alertas**: insumos com conferência de MS vencida (parâmetro `tempoMS` em dias — só conferências *finalizadas* contam); insumos com estoque baixo (autonomia ≤ `autonomiaMinimaDias`); embarques agendados para hoje. Os dois alertas de insumo valem apenas para os insumos em uso — os que compõem dietas ativas ligadas a roteiros ativos.
 - **Relatório de lotes** (tabela com mapa de calor nas colunas de CMS): piquete, lote, dieta, qtde, produtor, categoria, data de entrada, peso de entrada, dias, raça, MO/cab e MS/cab de ontem, CMS %PV ontem, MO/cab e MS/cab previstos, CMS %PV previsto, leitura de cocho de hoje, GMD estimado, peso projetado, GMD real médio, peso real, CMS %PV médio. Linhas com embarque agendado são destacadas.
 - **Trocar roteiro de um piquete** (`handleTrocarRoteiro`): move o piquete para outro roteiro, atualizando o array `piquetes` de origem e destino (destino reordenado por `compararPiquetes`).
 - **Transferência entre lotes** (`handleTransferirLote`) e **agendamento de embarque** (`AgendarEmbarqueModal`) direto do relatório.
@@ -71,7 +71,10 @@ CRUD de lotes e suas movimentações. Carrega tabelas auxiliares (`raca`, `categ
 CRUD de insumos (`InsumoCard`, `InsumoFormModal`, `CompraFormModal`, `ConferenciaMSModal`).
 
 - Campos: nome, % matéria seca, `materiaSecaVariavel`, `autonomiaMinimaDias`.
-- **Compras** (`compras`): data, quantidade (kg), preço/kg. Exibe estoque e preço médio ponderado móvel.
+- **Lista**: um card compacto por insumo — em telas largas (lista ≥ 760 px) tudo em uma linha (nome e selos | matéria seca | estoque | preço médio | autonomia | ações); em telas estreitas, duas linhas. Estoque baixo marca o card com borda vermelha e o selo "Estoque baixo".
+- **Movimentações** (`CompraFormModal`, ícone do carrinho): extrato do insumo montado por `utils/insumoMovimentacoes.ts` — compras e saídas do trato em ordem cronológica, com o saldo de estoque após cada uma (no mesmo dia a compra vem antes da saída). Filtros *Compras* (padrão) / *Saídas* / *Todas*, ordem mais recentes ↔ mais antigas e paginação de 30 em 30. Resumo com estoque, preço médio ponderado móvel e autonomia.
+  - **Compras** (`compras`): data, quantidade (kg), preço/kg, em tela própria de lançamento (*Nova Compra*), que mostra o valor total antes de gravar. Podem ser **editadas** (`updateDocument`, preserva `observacao`) e excluídas (com confirmação).
+  - **Saídas** (`saidas`): somente leitura — são geradas pelo mapa de trato / tratador.
 - **Conferência de MS** (para insumos com MS variável): dois modos — *Nova Secagem* (tara, peso inicial bruto, repesagens a 60 min e depois 10 min até estabilizar; pode ficar "em andamento") e *Informar %MS* direto. Ao finalizar, a %MS da conferência finalizada mais recente vira `percentualMateriaSeca` do insumo.
 - Renomear insumo propaga o nome para `dietas[].insumos[].insumoNome`. Excluir apaga `compras`, `saidas` e `conferencias`.
 
@@ -105,7 +108,7 @@ Foto do animal (câmera ou galeria) → estimativa de peso. Dois métodos: **IA 
 Seleciona um lote e consolida `historicoMapaTrato`, `leituras`, `parametros` (custo_operacional) e `roteiros`. KPIs: custo diária (média, últimos 5 dias, hoje — ponderados por animais-dia), peso por animal (projetado, entrada, real por consumo, meta de abate), dias de confinamento, GMD previsto por consumo. Gráficos: CMS %PV por dia; consumo de MS e custo por animal/dia. Os gráficos ocupam toda a largura do card sem rolagem horizontal: o espaçamento entre pontos/barras e a densidade dos rótulos do eixo X se ajustam à quantidade de dias (estilo painel de BI).
 
 ### 4.12 `relatorio-historico.tsx`
-Tabela dia × lote (`services/relatorioHistoricoLotes.ts`): quantidade, dieta, CMS %PV, GMD calculado, consumo MS/cab, consumo previsto e realizado de MO/cab, faturamento (custo do dia), evolução de peso acumulada. Exporta **.xlsx** com números puros para Power BI.
+Tabela dia × lote (`services/relatorioHistoricoLotes.ts`): quantidade, dieta, CMS %PV, GMD calculado, consumo MS/cab, consumo previsto e realizado de MO/cab, faturamento (custo do dia), evolução de peso acumulada. Filtros por lote e por data (um dia). Exporta **.xlsx** do que está filtrado, no layout da planilha de controle ("Lote N", data `d-mmm`, CMS em %, faturamento em R$, filtro no cabeçalho); data, % e R$ são formato de célula — os valores continuam numéricos para o Power BI.
 
 ---
 
