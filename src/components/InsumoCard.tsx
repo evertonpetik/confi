@@ -1,3 +1,4 @@
+import { CardLista, CardSelo } from "@/components/CardLista";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
   calcularAutonomiaDias,
@@ -5,8 +6,6 @@ import {
   isEstoqueBaixo,
 } from "@/utils/insumoAutonomia";
 import { formatarKg, formatarReais } from "@/utils/insumoMovimentacoes";
-import { Feather } from "@expo/vector-icons";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type Compra = {
   id: string;
@@ -128,215 +127,56 @@ export function InsumoCard({
   const secagemEmAndamento = insumo.conferencias.some((c) => c.finalizada === false);
   const mostrarConferencias = insumo.materiaSecaVariavel && !!onConferencias;
 
-  const indicadores: { rotulo: string; valor: string; largura: number; alerta?: boolean }[] = [
-    {
-      rotulo: "Matéria seca",
-      valor: `${String(insumo.percentualMateriaSeca).replace(".", ",")}%`,
-      largura: 84,
-    },
-    { rotulo: "Estoque", valor: estoque > 0 ? formatarKg(Math.round(estoque)) : "-", largura: 100 },
-    { rotulo: "Preço médio", valor: precoMedio > 0 ? formatarReais(precoMedio) : "-", largura: 88 },
-    {
-      rotulo: "Autonomia",
-      valor: autonomiaDias !== null ? `${Math.floor(autonomiaDias)} dias` : "-",
-      largura: 84,
-      alerta: estoqueBaixo,
-    },
-  ];
-
-  const identificacao = (
-    <View style={styles.identificacao}>
-      <Text style={styles.nome} numberOfLines={2}>
-        {insumo.nome}
-      </Text>
-      {insumo.materiaSecaVariavel && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>MS Variável</Text>
-        </View>
-      )}
-      {secagemEmAndamento && (
-        <View style={[styles.badge, styles.badgeAndamento]}>
-          <Text style={[styles.badgeText, styles.badgeAndamentoText]}>Secagem em andamento</Text>
-        </View>
-      )}
-      {estoqueBaixo && (
-        <View style={[styles.badge, styles.badgeAlerta]}>
-          <Text style={[styles.badgeText, styles.badgeAlertaText]}>Estoque baixo</Text>
-        </View>
-      )}
-    </View>
-  );
-
-  const acoes = (
-    <View style={styles.actions}>
-      {mostrarConferencias ? (
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Conferências de MS"
-          onPress={() => onConferencias?.(insumo)}
-        >
-          <Feather name="droplet" size={16} color="#E65100" />
-        </TouchableOpacity>
-      ) : (
-        // No layout largo o espaço fica reservado para as ações alinharem em coluna
-        largo && <View style={styles.actionPlaceholder} />
-      )}
-      <TouchableOpacity
-        style={styles.actionButton}
-        activeOpacity={0.7}
-        accessibilityLabel="Compras e movimentações"
-        onPress={() => onCompras(insumo)}
-      >
-        <Feather name="shopping-cart" size={16} color="#2E7D32" />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.actionButton}
-        activeOpacity={0.7}
-        accessibilityLabel="Editar insumo"
-        onPress={() => onEdit(insumo)}
-      >
-        <Feather name="edit-2" size={16} color={primaryColor} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.actionButton}
-        activeOpacity={0.7}
-        accessibilityLabel="Excluir insumo"
-        onPress={() => onDelete(insumo)}
-      >
-        <Feather name="trash-2" size={16} color="#E53935" />
-      </TouchableOpacity>
-    </View>
-  );
-
-  const renderIndicador = (ind: (typeof indicadores)[number]) => (
-    <View key={ind.rotulo} style={largo ? { width: ind.largura } : styles.statEmpilhado}>
-      <Text style={styles.statLabel} numberOfLines={1}>
-        {ind.rotulo}
-      </Text>
-      <Text style={[styles.statValue, ind.alerta && styles.statValueAlerta]} numberOfLines={1}>
-        {ind.valor}
-      </Text>
-    </View>
-  );
-
-  if (largo) {
-    return (
-      <View style={[styles.card, styles.cardLargo, estoqueBaixo && styles.cardAlerta]}>
-        {identificacao}
-        {indicadores.map(renderIndicador)}
-        {acoes}
-      </View>
-    );
+  const selos: CardSelo[] = [];
+  if (insumo.materiaSecaVariavel) {
+    selos.push({ texto: "MS Variável", cor: "#E65100", fundo: "#FFF3E0" });
+  }
+  if (secagemEmAndamento) {
+    selos.push({ texto: "Secagem em andamento", cor: "#1565C0", fundo: "#E3F2FD" });
+  }
+  if (estoqueBaixo) {
+    selos.push({ texto: "Estoque baixo", cor: "#C62828", fundo: "#FFEBEE" });
   }
 
   return (
-    <View style={[styles.card, estoqueBaixo && styles.cardAlerta]}>
-      <View style={styles.topRow}>
-        {identificacao}
-        {acoes}
-      </View>
-      <View style={styles.statsRow}>{indicadores.map(renderIndicador)}</View>
-    </View>
+    <CardLista
+      titulo={insumo.nome}
+      selos={selos}
+      largo={largo}
+      corDestaque={estoqueBaixo ? "#E53935" : undefined}
+      indicadores={[
+        {
+          rotulo: "Matéria seca",
+          valor: `${String(insumo.percentualMateriaSeca).replace(".", ",")}%`,
+          largura: 84,
+        },
+        { rotulo: "Estoque", valor: estoque > 0 ? formatarKg(Math.round(estoque)) : "-", largura: 100 },
+        { rotulo: "Preço médio", valor: precoMedio > 0 ? formatarReais(precoMedio) : "-", largura: 88 },
+        {
+          rotulo: "Autonomia",
+          valor: autonomiaDias !== null ? `${Math.floor(autonomiaDias)} dias` : "-",
+          largura: 84,
+          cor: estoqueBaixo ? "#E53935" : undefined,
+        },
+      ]}
+      acoes={[
+        mostrarConferencias
+          ? {
+              icone: "droplet",
+              cor: "#E65100",
+              rotulo: "Conferências de MS",
+              onPress: () => onConferencias?.(insumo),
+            }
+          : null,
+        {
+          icone: "shopping-cart",
+          cor: "#2E7D32",
+          rotulo: "Compras e movimentações",
+          onPress: () => onCompras(insumo),
+        },
+        { icone: "edit-2", cor: primaryColor, rotulo: "Editar insumo", onPress: () => onEdit(insumo) },
+        { icone: "trash-2", cor: "#E53935", rotulo: "Excluir insumo", onPress: () => onDelete(insumo) },
+      ]}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#F5F5F5",
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: "transparent",
-  },
-  cardLargo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-  },
-  cardAlerta: {
-    borderLeftColor: "#E53935",
-  },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  identificacao: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: 8,
-    rowGap: 4,
-  },
-  nome: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#1a1a1a",
-    flexShrink: 1,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    backgroundColor: "#FFF3E0",
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#E65100",
-  },
-  badgeAndamento: {
-    backgroundColor: "#E3F2FD",
-  },
-  badgeAndamentoText: {
-    color: "#1565C0",
-  },
-  badgeAlerta: {
-    backgroundColor: "#FFEBEE",
-  },
-  badgeAlertaText: {
-    color: "#C62828",
-  },
-  statsRow: {
-    flexDirection: "row",
-    marginTop: 8,
-    gap: 8,
-  },
-  statEmpilhado: {
-    flex: 1,
-    minWidth: 0,
-  },
-  statLabel: {
-    fontSize: 11,
-    color: "#999",
-  },
-  statValue: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1a1a1a",
-  },
-  statValueAlerta: {
-    color: "#E53935",
-  },
-  actions: {
-    flexDirection: "row",
-    gap: 4,
-  },
-  actionButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionPlaceholder: {
-    width: 34,
-    height: 34,
-  },
-});

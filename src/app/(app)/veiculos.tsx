@@ -7,6 +7,7 @@ import { Veiculo, VeiculoCard } from "@/components/VeiculoCard";
 import { VeiculoFormModal } from "@/components/VeiculoFormModal";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import {
   addDocument,
@@ -38,6 +39,7 @@ export default function Veiculos() {
     titleFontSize,
     headerPaddingTop,
   } = useResponsive();
+  const cardLargo = useCardLargo();
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
@@ -151,7 +153,7 @@ export default function Veiculos() {
               },
             ]}
           >
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View style={[styles.header, { paddingTop: headerPaddingTop }]} onLayout={cardLargo.onLayout}>
               <Text
                 style={[styles.title, { fontSize: titleFontSize, flex: 1 }]}
                 numberOfLines={1}
@@ -190,6 +192,7 @@ export default function Veiculos() {
                 {veiculos.map((veiculo) => (
                   <VeiculoCard
                     key={veiculo.id}
+                    largo={cardLargo.largo}
                     veiculo={veiculo}
                     onEdit={handleEdit}
                     onDelete={handleDeleteRequest}
@@ -273,6 +276,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

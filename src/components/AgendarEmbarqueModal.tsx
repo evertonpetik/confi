@@ -3,8 +3,10 @@ import { Input } from "@/components/Input";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { avisar, confirmar } from "@/services/alerta";
 import {
   agendarEmbarque,
+  atualizarEmbarqueAgendado,
   cancelarEmbarqueAgendado,
   EmbarqueAgendadoDoc,
   listarEmbarquesAgendados,
@@ -12,7 +14,6 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -35,11 +36,18 @@ type AgendarEmbarqueModalProps = {
   onClose: () => void;
 };
 
+type Modo = "lista" | "form";
+
 function dateToISO(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, "0");
   const dd = String(date.getDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function isoToDate(iso: string): Date {
+  const d = new Date(iso + "T00:00:00");
+  return isNaN(d.getTime()) ? new Date() : d;
 }
 
 function formatDataBr(data: string): string {
@@ -50,6 +58,8 @@ function formatDataBr(data: string): string {
 export function AgendarEmbarqueModal({ visible, lote, onClose }: AgendarEmbarqueModalProps) {
   const { primaryColor } = useTheme();
 
+  const [modo, setModo] = useState<Modo>("lista");
+  const [editando, setEditando] = useState<EmbarqueAgendadoDoc | null>(null);
   const [data, setData] = useState(new Date());
   const [quantidade, setQuantidade] = useState("");
   const [observacao, setObservacao] = useState("");
@@ -64,55 +74,233 @@ export function AgendarEmbarqueModal({ visible, lote, onClose }: AgendarEmbarque
     try {
       const lista = await progressoLista.rastrear(listarEmbarquesAgendados(loteId));
       setAgendamentos(lista);
+      return lista;
     } finally {
       progressoLista.concluir();
       setLoadingLista(false);
     }
   }, []);
 
+  const loteId = lote?.id;
+  const qtdAtual = lote?.qtdAtual ?? 0;
+
   useEffect(() => {
-    if (!lote) return;
+    if (!loteId) return;
+    let ativo = true;
+    setModo("lista");
+    setEditando(null);
+    setAgendamentos([]);
     setData(new Date());
-    setQuantidade(lote.qtdAtual > 0 ? String(lote.qtdAtual) : "");
+    setQuantidade(qtdAtual > 0 ? String(qtdAtual) : "");
     setObservacao("");
-    carregarAgendamentos(lote.id);
-  }, [lote?.id, carregarAgendamentos]);
+    carregarAgendamentos(loteId)
+      .then((lista) => {
+        // Sem nada agendado, abre direto no formulário
+        if (ativo && lista.length === 0) setModo("form");
+      })
+      .catch((error) => {
+        console.error("Erro ao carregar embarques agendados:", error);
+        if (ativo) avisar("Erro", "Não foi possível carregar os embarques agendados.");
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [loteId, carregarAgendamentos]);
 
   if (!lote) return null;
 
   const qtdNum = parseInt(quantidade, 10);
   const ehTotal = !isNaN(qtdNum) && qtdNum >= lote.qtdAtual;
 
+  function voltarParaLista() {
+    setModo("lista");
+    setEditando(null);
+  }
+
+  function novoAgendamento() {
+    setEditando(null);
+    setData(new Date());
+    setQuantidade(qtdAtual > 0 ? String(qtdAtual) : "");
+    setObservacao("");
+    setModo("form");
+  }
+
+  function editarAgendamento(a: EmbarqueAgendadoDoc) {
+    setEditando(a);
+    setData(isoToDate(a.data));
+    setQuantidade(String(a.quantidade));
+    setObservacao(a.observacao ?? "");
+    setModo("form");
+  }
+
   async function handleConfirmar() {
-    if (!lote) return;
+    if (!loteId) return;
     const qtd = parseInt(quantidade, 10);
     if (isNaN(qtd) || qtd <= 0) {
-      Alert.alert("Atenção", "Quantidade deve ser um número inteiro positivo.");
+      avisar("Atenção", "Quantidade deve ser um número inteiro positivo.");
       return;
     }
-    if (qtd > lote.qtdAtual) {
-      Alert.alert("Atenção", `Quantidade maior que o saldo do lote (${lote.qtdAtual} animais).`);
+    if (qtd > qtdAtual) {
+      avisar("Atenção", `Quantidade maior que o saldo do lote (${qtdAtual} animais).`);
       return;
     }
     setSaving(true);
     try {
-      await agendarEmbarque(lote.id, {
-        data: dateToISO(data),
-        quantidade: qtd,
-        observacao,
-      });
-      setObservacao("");
-      await carregarAgendamentos(lote.id);
+      const dados = { data: dateToISO(data), quantidade: qtd, observacao };
+      if (editando) await atualizarEmbarqueAgendado(loteId, editando.id, dados);
+      else await agendarEmbarque(loteId, dados);
+      await carregarAgendamentos(loteId);
+      voltarParaLista();
+    } catch (error) {
+      console.error("Erro ao salvar embarque agendado:", error);
+      avisar("Erro", "Não foi possível salvar o agendamento.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleCancelar(embarqueId: string) {
-    if (!lote) return;
-    await cancelarEmbarqueAgendado(lote.id, embarqueId);
-    await carregarAgendamentos(lote.id);
+    if (!loteId) return;
+    try {
+      await cancelarEmbarqueAgendado(loteId, embarqueId);
+      await carregarAgendamentos(loteId);
+    } catch (error) {
+      console.error("Erro ao cancelar embarque agendado:", error);
+      avisar("Erro", "Não foi possível cancelar o agendamento.");
+    }
   }
+
+  function confirmarCancelamento(a: EmbarqueAgendadoDoc) {
+    confirmar(
+      "Cancelar agendamento",
+      `Cancelar o embarque de ${formatDataBr(a.data)} (${a.quantidade} animal(is))?`,
+      [
+        { text: "Voltar", style: "cancel" },
+        { text: "Cancelar agendamento", style: "destructive", onPress: () => handleCancelar(a.id) },
+      ]
+    );
+  }
+
+  function renderLista() {
+    return (
+      <>
+        <View style={styles.statsRow}>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>Saldo Atual</Text>
+            <Text style={styles.statValue}>{qtdAtual}</Text>
+          </View>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>Agendamentos</Text>
+            <Text style={styles.statValue}>{loadingLista ? "-" : agendamentos.length}</Text>
+          </View>
+        </View>
+
+        <TouchableOpacity style={styles.addButton} activeOpacity={0.8} onPress={novoAgendamento}>
+          <Feather name="plus" size={18} color="#FFF" />
+          <Text style={styles.addButtonLabel}>Novo Agendamento</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.agendListTitle}>Agendamentos pendentes</Text>
+
+        {loadingLista ? (
+          <LoadingIndicator color={primaryColor} style={{ marginVertical: 8 }} progresso={progressoLista} />
+        ) : agendamentos.length === 0 ? (
+          <Text style={styles.emptyText}>Nenhum embarque agendado.</Text>
+        ) : (
+          <View style={styles.agendList}>
+            {agendamentos.map((a) => (
+              <View key={a.id} style={styles.agendItem}>
+                <View style={styles.agendIcone}>
+                  <Feather name="truck" size={15} color="#E65100" />
+                </View>
+                <View style={styles.agendItemContent}>
+                  <Text style={styles.agendItemData}>{formatDataBr(a.data)}</Text>
+                  <Text style={styles.agendItemDetalhe}>
+                    {a.quantidade} animal(is){a.quantidade >= qtdAtual ? " — lote inteiro" : ""}
+                  </Text>
+                  {!!a.observacao && <Text style={styles.agendItemObs}>{a.observacao}</Text>}
+                </View>
+                <View style={styles.agendAcoes}>
+                  <TouchableOpacity
+                    style={styles.agendAcaoBtn}
+                    activeOpacity={0.7}
+                    accessibilityLabel="Editar agendamento"
+                    onPress={() => editarAgendamento(a)}
+                  >
+                    <Feather name="edit-2" size={15} color="#2E7D32" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.agendAcaoBtn}
+                    activeOpacity={0.7}
+                    accessibilityLabel="Cancelar agendamento"
+                    onPress={() => confirmarCancelamento(a)}
+                  >
+                    <Feather name="trash-2" size={15} color="#E53935" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+      </>
+    );
+  }
+
+  function renderForm() {
+    return (
+      <View style={styles.form}>
+        <Text style={styles.label}>Data do Embarque</Text>
+        <DatePickerInput value={data} onChange={(d) => setData(d || new Date())} />
+
+        <Text style={styles.label}>Quantidade de Animais</Text>
+        <Input
+          placeholder={`Ex: ${qtdAtual}`}
+          value={quantidade}
+          onChangeText={setQuantidade}
+          keyboardType="numeric"
+        />
+
+        <Text style={styles.label}>Observação</Text>
+        <Input
+          placeholder="Observação (opcional)"
+          value={observacao}
+          onChangeText={setObservacao}
+        />
+
+        {ehTotal && (
+          <View style={styles.warningBox}>
+            <Feather name="alert-triangle" size={16} color="#E65100" />
+            <Text style={styles.warningText}>
+              Este agendamento é de todo o lote — ele sairá do roteiro (mapa de
+              trato) na data marcada.
+            </Text>
+          </View>
+        )}
+
+        <View style={styles.buttonWrapper}>
+          <TouchableOpacity
+            style={[styles.addButton, saving && styles.disabled]}
+            activeOpacity={0.8}
+            onPress={handleConfirmar}
+            disabled={saving}
+          >
+            <Feather name={editando ? "check" : "truck"} size={18} color="#FFF" />
+            <Text style={styles.addButtonLabel}>{editando ? "Salvar Alterações" : "Agendar"}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.linkButton} activeOpacity={0.7} onPress={voltarParaLista}>
+            <Text style={styles.linkButtonLabel}>Cancelar</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  const titulo =
+    modo === "lista"
+      ? `Agendar Embarque — Lote ${lote.numero}`
+      : editando
+        ? `Editar agendamento — Lote ${lote.numero}`
+        : `Novo agendamento — Lote ${lote.numero}`;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -123,8 +311,13 @@ export function AgendarEmbarqueModal({ visible, lote, onClose }: AgendarEmbarque
         <View style={styles.keyboardView}>
           <View style={styles.card}>
             <View style={styles.header}>
-              <Text style={styles.title} numberOfLines={1}>
-                Agendar Embarque — Lote {lote.numero}
+              {modo !== "lista" && (
+                <TouchableOpacity onPress={voltarParaLista} activeOpacity={0.7} style={styles.backBtn}>
+                  <Feather name="arrow-left" size={22} color="#666" />
+                </TouchableOpacity>
+              )}
+              <Text style={styles.title} numberOfLines={2}>
+                {titulo}
               </Text>
               <TouchableOpacity onPress={onClose} activeOpacity={0.7}>
                 <Feather name="x" size={24} color="#666" />
@@ -136,87 +329,7 @@ export function AgendarEmbarqueModal({ visible, lote, onClose }: AgendarEmbarque
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              <View style={styles.statsRow}>
-                <View style={styles.stat}>
-                  <Text style={styles.statLabel}>Saldo Atual</Text>
-                  <Text style={styles.statValue}>{lote.qtdAtual}</Text>
-                </View>
-              </View>
-
-              {loadingLista ? (
-                <LoadingIndicator color={primaryColor} style={{ marginVertical: 8 }} progresso={progressoLista} />
-              ) : agendamentos.length > 0 ? (
-                <View style={styles.agendList}>
-                  <Text style={styles.agendListTitle}>Agendamentos pendentes</Text>
-                  {agendamentos.map((a) => (
-                    <View key={a.id} style={styles.agendItem}>
-                      <View style={styles.agendItemContent}>
-                        <Text style={styles.agendItemData}>{formatDataBr(a.data)}</Text>
-                        <Text style={styles.agendItemDetalhe}>
-                          {a.quantidade} animal(is){a.quantidade >= lote.qtdAtual ? " — lote inteiro" : ""}
-                        </Text>
-                        {!!a.observacao && (
-                          <Text style={styles.agendItemObs}>{a.observacao}</Text>
-                        )}
-                      </View>
-                      <TouchableOpacity
-                        style={styles.agendDeleteBtn}
-                        activeOpacity={0.7}
-                        onPress={() => handleCancelar(a.id)}
-                      >
-                        <Feather name="trash-2" size={16} color="#E53935" />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-
-              <Text style={styles.formTitle}>Novo Agendamento</Text>
-
-              <View style={styles.form}>
-                <Text style={styles.label}>Data do Embarque</Text>
-                <DatePickerInput
-                  value={data}
-                  onChange={(d) => setData(d || new Date())}
-                />
-
-                <Text style={styles.label}>Quantidade de Animais</Text>
-                <Input
-                  placeholder={`Ex: ${lote.qtdAtual}`}
-                  value={quantidade}
-                  onChangeText={setQuantidade}
-                  keyboardType="numeric"
-                />
-
-                <Text style={styles.label}>Observação</Text>
-                <Input
-                  placeholder="Observação (opcional)"
-                  value={observacao}
-                  onChangeText={setObservacao}
-                />
-
-                {ehTotal && (
-                  <View style={styles.warningBox}>
-                    <Feather name="alert-triangle" size={16} color="#E65100" />
-                    <Text style={styles.warningText}>
-                      Este agendamento é de todo o lote — ele sairá do roteiro (mapa de
-                      trato) na data marcada.
-                    </Text>
-                  </View>
-                )}
-
-                <View style={styles.buttonWrapper}>
-                  <TouchableOpacity
-                    style={[styles.confirmButton, { backgroundColor: primaryColor }, saving && styles.confirmButtonDisabled]}
-                    activeOpacity={0.8}
-                    onPress={handleConfirmar}
-                    disabled={saving}
-                  >
-                    <Feather name="truck" size={18} color="#FFF" />
-                    <Text style={styles.confirmButtonLabel}>Agendar</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              {modo === "lista" ? renderLista() : renderForm()}
             </ScrollView>
           </View>
         </View>
@@ -233,7 +346,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   keyboardView: {
-    maxHeight: "90%",
+    maxHeight: "92%",
     width: "100%",
     maxWidth: 560,
   },
@@ -251,9 +364,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 16,
+    gap: 8,
+  },
+  backBtn: {
+    marginRight: 4,
   },
   title: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "700",
     color: "#1a1a1a",
     flex: 1,
@@ -263,8 +380,8 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: "row",
-    gap: 24,
-    marginBottom: 16,
+    gap: 12,
+    marginBottom: 12,
     backgroundColor: "#F5F5F5",
     borderRadius: 8,
     padding: 12,
@@ -278,58 +395,76 @@ const styles = StyleSheet.create({
     color: "#999",
   },
   statValue: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "700",
     color: "#1a1a1a",
-  },
-  agendList: {
-    gap: 8,
-    marginBottom: 16,
   },
   agendListTitle: {
     fontSize: 14,
     fontWeight: "700",
     color: "#1a1a1a",
-    marginBottom: 4,
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  emptyText: {
+    fontSize: 14,
+    color: "#999",
+    textAlign: "center",
+    paddingVertical: 16,
+  },
+  agendList: {
+    gap: 6,
+    marginBottom: 8,
   },
   agendItem: {
     backgroundColor: "#F5F5F5",
     borderRadius: 8,
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
+  },
+  agendIcone: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#FFF3E0",
+    alignItems: "center",
+    justifyContent: "center",
   },
   agendItemContent: {
     flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   agendItemData: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
     color: "#1a1a1a",
   },
   agendItemDetalhe: {
-    fontSize: 13,
+    fontSize: 12,
     color: "#888",
   },
   agendItemObs: {
     fontSize: 12,
-    color: "#999",
+    color: "#666",
     fontStyle: "italic",
-    marginTop: 2,
   },
-  agendDeleteBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  agendAcoes: {
+    width: 68,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 4,
+  },
+  agendAcaoBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: "#FFF",
     alignItems: "center",
     justifyContent: "center",
-  },
-  formTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#1a1a1a",
-    marginBottom: 8,
   },
   form: {
     gap: 6,
@@ -358,21 +493,33 @@ const styles = StyleSheet.create({
   },
   buttonWrapper: {
     marginTop: 16,
+    gap: 8,
   },
-  confirmButton: {
+  addButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "#2E7D32",
     borderRadius: 8,
     height: 48,
     gap: 8,
   },
-  confirmButtonDisabled: {
-    opacity: 0.6,
-  },
-  confirmButtonLabel: {
+  addButtonLabel: {
     color: "#FFF",
     fontSize: 16,
     fontWeight: "600",
+  },
+  linkButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 40,
+  },
+  linkButtonLabel: {
+    color: "#666",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  disabled: {
+    opacity: 0.6,
   },
 });

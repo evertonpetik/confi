@@ -6,6 +6,7 @@ import { Produtor, ProdutorCard } from "@/components/ProdutorCard";
 import { ProdutorFormModal } from "@/components/ProdutorFormModal";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import {
   addDocument,
@@ -30,6 +31,7 @@ import {
 export default function Produtores() {
   const { primaryColor } = useTheme();
   const { isTablet, isDesktop, maxWidthContent, containerPadding, titleFontSize, headerPaddingTop } = useResponsive();
+  const cardLargo = useCardLargo();
   const [produtores, setProdutores] = useState<Produtor[]>([]);
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
@@ -122,7 +124,7 @@ export default function Produtores() {
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.container, { padding: containerPadding }, isTablet && !isDesktop && { maxWidth: maxWidthContent, alignSelf: "center" as const, width: "100%" }]}>
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View style={[styles.header, { paddingTop: headerPaddingTop }]} onLayout={cardLargo.onLayout}>
               <Text style={[styles.title, { fontSize: titleFontSize, flex: 1 }]} numberOfLines={1}>Produtores</Text>
               {!isDesktop && <DrawerToggleButton tintColor="#000000" />}
             </View>
@@ -156,6 +158,7 @@ export default function Produtores() {
                 {produtores.map((produtor) => (
                   <ProdutorCard
                     key={produtor.id}
+                    largo={cardLargo.largo}
                     produtor={produtor}
                     onEdit={handleEdit}
                     onDelete={handleDeleteRequest}
@@ -232,6 +235,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

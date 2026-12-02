@@ -1,6 +1,5 @@
+import { CardLista, CardSelo } from "@/components/CardLista";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Feather } from "@expo/vector-icons";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type Veiculo = {
   id: string;
@@ -15,6 +14,8 @@ export type Veiculo = {
 
 type VeiculoCardProps = {
   veiculo: Veiculo;
+  /** Layout em uma linha só, para quando a lista tem largura sobrando. */
+  largo?: boolean;
   onEdit: (veiculo: Veiculo) => void;
   onDelete: (veiculo: Veiculo) => void;
   onQRCode: (veiculo: Veiculo) => void;
@@ -34,157 +35,42 @@ const MARCADOR_UNITS: Record<string, string> = {
 
 export function VeiculoCard({
   veiculo,
+  largo = false,
   onEdit,
   onDelete,
   onQRCode,
 }: VeiculoCardProps) {
   const { primaryColor } = useTheme();
+
+  const selos: CardSelo[] = [
+    { texto: TIPO_LABELS[veiculo.tipo] ?? veiculo.tipo, cor: "#2E7D32", fundo: "#E8F5E9" },
+  ];
+  if (!veiculo.ativo) {
+    selos.push({ texto: "Inativo", cor: "#999", fundo: "#F5F5F5", borda: "#DCDCDC" });
+  }
+
   return (
-    <View style={styles.card}>
-      <View style={styles.content}>
-        <View style={styles.topRow}>
-          <Text style={styles.nome}>{veiculo.nome}</Text>
-          <View style={[styles.badge, styles.badgeTipo]}>
-            <Text style={[styles.badgeText, styles.badgeTipoText]}>
-              {TIPO_LABELS[veiculo.tipo] ?? veiculo.tipo}
-            </Text>
-          </View>
-          {!veiculo.ativo && (
-            <View style={[styles.badge, styles.badgeInativo]}>
-              <Text style={[styles.badgeText, styles.badgeInativoText]}>
-                Inativo
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {!!veiculo.placa && (
-          <Text style={styles.detalhe}>Placa: {veiculo.placa}</Text>
-        )}
-        <Text style={styles.detalhe}>{veiculo.tipoCombustivel}</Text>
-
-        {veiculo.tipoMarcador !== "nenhum" && (
-          <View style={styles.statsRow}>
-            <View style={styles.stat}>
-              <Text style={styles.statLabel}>
-                {veiculo.tipoMarcador === "km" ? "Hodometro" : "Horimetro"}
-              </Text>
-              <Text style={styles.statValue}>
-                {veiculo.marcadorAtual.toLocaleString("pt-BR")}{" "}
-                {MARCADOR_UNITS[veiculo.tipoMarcador]}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
-
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onQRCode(veiculo)}
-        >
-          <Feather name="maximize" size={18} color="#2E7D32" />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onEdit(veiculo)}
-        >
-          <Feather name="edit-2" size={18} color={primaryColor} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onDelete(veiculo)}
-        >
-          <Feather name="trash-2" size={18} color="#E53935" />
-        </TouchableOpacity>
-      </View>
-    </View>
+    <CardLista
+      titulo={veiculo.nome}
+      selos={selos}
+      detalhes={[!!veiculo.placa && `Placa: ${veiculo.placa}`, veiculo.tipoCombustivel]}
+      indicadores={
+        veiculo.tipoMarcador !== "nenhum"
+          ? [
+              {
+                rotulo: veiculo.tipoMarcador === "km" ? "Hodometro" : "Horimetro",
+                valor: `${veiculo.marcadorAtual.toLocaleString("pt-BR")} ${MARCADOR_UNITS[veiculo.tipoMarcador]}`,
+                largura: 110,
+              },
+            ]
+          : []
+      }
+      largo={largo}
+      acoes={[
+        { icone: "maximize", cor: "#2E7D32", rotulo: "QR Code", onPress: () => onQRCode(veiculo) },
+        { icone: "edit-2", cor: primaryColor, rotulo: "Editar veiculo", onPress: () => onEdit(veiculo) },
+        { icone: "trash-2", cor: "#E53935", rotulo: "Excluir veiculo", onPress: () => onDelete(veiculo) },
+      ]}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#F5F5F5",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
-  content: {
-    flex: 1,
-  },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-    flexWrap: "wrap",
-  },
-  nome: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#1a1a1a",
-    flexShrink: 1,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  badgeTipo: {
-    backgroundColor: "#E8F5E9",
-  },
-  badgeTipoText: {
-    color: "#2E7D32",
-  },
-  badgeInativo: {
-    backgroundColor: "#F5F5F5",
-    borderWidth: 1,
-    borderColor: "#DCDCDC",
-  },
-  badgeInativoText: {
-    color: "#999",
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  detalhe: {
-    fontSize: 13,
-    color: "#888",
-    marginTop: 2,
-  },
-  statsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 8,
-    gap: 16,
-  },
-  stat: {
-    alignItems: "center",
-  },
-  statLabel: {
-    fontSize: 11,
-    color: "#999",
-  },
-  statValue: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1a1a1a",
-  },
-  actions: {
-    flexDirection: "column",
-    gap: 8,
-  },
-  actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

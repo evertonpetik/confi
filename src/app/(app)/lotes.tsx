@@ -12,7 +12,9 @@ import { ProdutorFormModal } from "@/components/ProdutorFormModal";
 import { SelectOption } from "@/components/Select";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
+import { avisar } from "@/services/alerta";
 import { proximoEmbarqueAgendado } from "@/services/embarqueAgendado";
 import {
   addDocument,
@@ -21,12 +23,12 @@ import {
   updateDocument,
 } from "@/services/firestoreService";
 import { transferirEntreLotes } from "@/services/transferenciaLote";
+import { localizarParTransferencia } from "@/utils/loteMovimentacoes";
 import { getHojeStr } from "@/utils/mapaTratoCalc";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -41,6 +43,7 @@ type FiltroStatus = "ativos" | "inativos";
 export default function Lotes() {
   const { primaryColor } = useTheme();
   const { isTablet, isDesktop, maxWidthContent, containerPadding, titleFontSize, headerPaddingTop } = useResponsive();
+  const cardLargo = useCardLargo(1080);
   const [lotes, setLotes] = useState<Lote[]>([]);
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
@@ -329,7 +332,7 @@ export default function Lotes() {
       setInlineProdutorVisible(false);
     } catch (error) {
       console.error("Erro ao salvar produtor:", error);
-      Alert.alert("Erro", "Não foi possível salvar o produtor.");
+      avisar("Erro", "Não foi possível salvar o produtor.");
     }
   }
 
@@ -410,14 +413,74 @@ export default function Lotes() {
       setEditingLote(null);
     } catch (error) {
       console.error("Erro ao salvar lote:", error);
-      Alert.alert("Erro", "Não foi possível salvar o lote.");
+      avisar("Erro", "Não foi possível salvar o lote.");
     }
+  }
+
+  /** Tira o piquete de todos os roteiros que o contenham. */
+  async function removerPiqueteDosRoteiros(piqueteId: string) {
+    const rotSnap = await getCollection("roteiros");
+    for (const rDoc of rotSnap.docs) {
+      const piquetes = (rDoc.data().piquetes ?? []) as {
+        piqueteId: string;
+        piqueteNome: string;
+      }[];
+      const filtered = piquetes.filter((p) => p.piqueteId !== piqueteId);
+      if (filtered.length !== piquetes.length) {
+        await updateDocument(["roteiros"], rDoc.id, { piquetes: filtered });
+      }
+    }
+  }
+
+  /**
+   * Leva para a tela as movimentações alteradas (loteId → lista nova). Com
+   * `inativarZerados`, o lote ativo cujo saldo chegou a zero é inativado e sai
+   * do roteiro. Devolve os lotes inativados.
+   */
+  async function aplicarMovimentacoes(
+    alteradas: Map<string, Movimentacao[]>,
+    inativarZerados: boolean
+  ): Promise<Lote[]> {
+    const comMovimentacoes = (l: Lote): Lote => {
+      const movs = alteradas.get(l.id);
+      return movs ? { ...l, movimentacoes: movs } : l;
+    };
+    setLotes((prev) => prev.map(comMovimentacoes));
+    setMovLote((prev) => (prev ? comMovimentacoes(prev) : prev));
+
+    const inativados: Lote[] = [];
+    if (!inativarZerados) return inativados;
+
+    for (const [loteId, movs] of Array.from(alteradas)) {
+      const lote = lotes.find((l) => l.id === loteId);
+      if (!lote || !lote.ativo || calcularQuantidadeAtual(movs) > 0) continue;
+
+      await updateDocument(["lotes"], loteId, { ativo: false, piqueteId: "", piqueteNome: "" });
+      if (lote.piqueteId) await removerPiqueteDosRoteiros(lote.piqueteId);
+
+      const inativar = (l: Lote): Lote =>
+        l.id === loteId ? { ...l, ativo: false, piqueteId: "", piqueteNome: "" } : l;
+      setLotes((prev) => prev.map(inativar));
+      setMovLote((prev) => (prev ? inativar(prev) : prev));
+      inativados.push(lote);
+    }
+    return inativados;
+  }
+
+  function avisarInativados(inativados: Lote[]) {
+    if (inativados.length === 0) return;
+    avisar(
+      "Lote Inativado",
+      inativados.length === 1
+        ? `O Lote ${inativados[0].numero} foi inativado automaticamente pois a quantidade de animais chegou a zero.`
+        : `Os lotes ${inativados.map((l) => l.numero).join(" e ")} foram inativados automaticamente pois a quantidade de animais chegou a zero.`
+    );
   }
 
   async function handleAddMovimentacao(
     loteId: string,
     movData: Omit<Movimentacao, "id">
-  ) {
+  ): Promise<boolean> {
     try {
       const docRef = await addDocument(
         ["lotes", loteId, "movimentacoes"],
@@ -427,64 +490,61 @@ export default function Lotes() {
 
       const lote = lotes.find((l) => l.id === loteId);
       const allMovs = lote ? [...lote.movimentacoes, newMov] : [newMov];
-      const qtdAtual = allMovs.reduce(
-        (acc, m) => (m.evento === "Entrada" ? acc + m.quantidade : acc - m.quantidade),
-        0
-      );
 
       // Se quantidade chegou a zero ou menos, inativar lote automaticamente
-      if (qtdAtual <= 0 && lote && lote.ativo) {
-        await updateDocument(["lotes"], loteId, { ativo: false, piqueteId: "", piqueteNome: "" });
-
-        // Remover piquete dos roteiros
-        if (lote.piqueteId) {
-          const rotSnap = await getCollection("roteiros");
-          for (const rDoc of rotSnap.docs) {
-            const piquetes = (rDoc.data().piquetes ?? []) as {
-              piqueteId: string;
-              piqueteNome: string;
-            }[];
-            const filtered = piquetes.filter(
-              (p) => p.piqueteId !== lote.piqueteId
-            );
-            if (filtered.length !== piquetes.length) {
-              await updateDocument(["roteiros"], rDoc.id, {
-                piquetes: filtered,
-              });
-            }
-          }
-        }
-
-        setLotes((prev) =>
-          prev.map((l) =>
-            l.id === loteId
-              ? { ...l, movimentacoes: allMovs, ativo: false, piqueteId: "", piqueteNome: "" }
-              : l
-          )
-        );
-        setMovLote((prev) =>
-          prev && prev.id === loteId
-            ? { ...prev, movimentacoes: allMovs, ativo: false, piqueteId: "", piqueteNome: "" }
-            : prev
-        );
-        Alert.alert("Lote Inativado", "O lote foi inativado automaticamente pois a quantidade de animais chegou a zero.");
-      } else {
-        setLotes((prev) =>
-          prev.map((l) =>
-            l.id === loteId
-              ? { ...l, movimentacoes: allMovs }
-              : l
-          )
-        );
-        setMovLote((prev) =>
-          prev && prev.id === loteId
-            ? { ...prev, movimentacoes: allMovs }
-            : prev
-        );
-      }
+      avisarInativados(await aplicarMovimentacoes(new Map([[loteId, allMovs]]), true));
+      return true;
     } catch (error) {
       console.error("Erro ao adicionar movimentação:", error);
-      Alert.alert("Erro", "Não foi possível adicionar a movimentação.");
+      avisar("Erro", "Não foi possível adicionar a movimentação.");
+      return false;
+    }
+  }
+
+  async function handleUpdateMovimentacao(
+    loteId: string,
+    movId: string,
+    movData: Omit<Movimentacao, "id">
+  ): Promise<boolean> {
+    const lote = lotes.find((l) => l.id === loteId);
+    const antiga = lote?.movimentacoes.find((m) => m.id === movId);
+    if (!lote || !antiga) return false;
+
+    // Transferência entre lotes: a outra ponta acompanha data, quantidade e peso
+    const par = localizarParTransferencia(antiga, lote.id, lote.numero, lotes);
+    const lotePar = par ? lotes.find((l) => l.id === par.loteId) : undefined;
+    const espelho = {
+      data: movData.data,
+      quantidade: movData.quantidade,
+      pesoMedio: movData.pesoMedio,
+    };
+
+    try {
+      await Promise.all([
+        updateDocument(["lotes", loteId, "movimentacoes"], movId, { ...movData }),
+        par
+          ? updateDocument(["lotes", par.loteId, "movimentacoes"], par.mov.id, espelho)
+          : Promise.resolve(),
+      ]);
+
+      const alteradas = new Map<string, Movimentacao[]>();
+      alteradas.set(
+        loteId,
+        lote.movimentacoes.map((m) => (m.id === movId ? { ...m, ...movData } : m))
+      );
+      if (par && lotePar) {
+        alteradas.set(
+          par.loteId,
+          lotePar.movimentacoes.map((m) => (m.id === par.mov.id ? { ...m, ...espelho } : m))
+        );
+      }
+
+      avisarInativados(await aplicarMovimentacoes(alteradas, true));
+      return true;
+    } catch (error) {
+      console.error("Erro ao alterar movimentação:", error);
+      avisar("Erro", "Não foi possível alterar a movimentação.");
+      return false;
     }
   }
 
@@ -492,10 +552,10 @@ export default function Lotes() {
     origemId: string,
     destinoId: string,
     mov: { data: string; quantidade: number; pesoMedio: number; observacao: string }
-  ) {
+  ): Promise<boolean> {
     const origem = lotes.find((l) => l.id === origemId);
     const destino = lotes.find((l) => l.id === destinoId);
-    if (!origem || !destino) return;
+    if (!origem || !destino) return false;
     try {
       const qtdAtualOrigem = calcularQuantidadeAtual(origem.movimentacoes);
       const { origemInativado } = await transferirEntreLotes({
@@ -513,42 +573,46 @@ export default function Lotes() {
       setMovVisible(false);
       setMovLote(null);
       await fetchLotes();
-      Alert.alert(
+      avisar(
         "Transferência realizada",
         origemInativado
           ? `${mov.quantidade} animais transferidos para o Lote ${destino.numero}. O Lote ${origem.numero} foi inativado pois o saldo chegou a zero.`
           : `${mov.quantidade} animais transferidos para o Lote ${destino.numero}.`
       );
+      return true;
     } catch (error) {
       console.error("Erro ao transferir entre lotes:", error);
-      Alert.alert("Erro", "Não foi possível realizar a transferência.");
+      avisar("Erro", "Não foi possível realizar a transferência.");
+      return false;
     }
   }
 
   async function handleDeleteMovimentacao(loteId: string, movId: string) {
+    const lote = lotes.find((l) => l.id === loteId);
+    const mov = lote?.movimentacoes.find((m) => m.id === movId);
+    if (!lote || !mov) return;
+
+    // Transferência entre lotes: a outra ponta sai junto
+    const par = localizarParTransferencia(mov, lote.id, lote.numero, lotes);
+    const lotePar = par ? lotes.find((l) => l.id === par.loteId) : undefined;
+
     try {
-      await deleteDocument(["lotes", loteId, "movimentacoes"], movId);
-      setLotes((prev) =>
-        prev.map((l) =>
-          l.id === loteId
-            ? {
-              ...l,
-              movimentacoes: l.movimentacoes.filter((m) => m.id !== movId),
-            }
-            : l
-        )
-      );
-      setMovLote((prev) =>
-        prev && prev.id === loteId
-          ? {
-            ...prev,
-            movimentacoes: prev.movimentacoes.filter((m) => m.id !== movId),
-          }
-          : prev
-      );
+      await Promise.all([
+        deleteDocument(["lotes", loteId, "movimentacoes"], movId),
+        par
+          ? deleteDocument(["lotes", par.loteId, "movimentacoes"], par.mov.id)
+          : Promise.resolve(),
+      ]);
+
+      const alteradas = new Map<string, Movimentacao[]>();
+      alteradas.set(loteId, lote.movimentacoes.filter((m) => m.id !== movId));
+      if (par && lotePar) {
+        alteradas.set(par.loteId, lotePar.movimentacoes.filter((m) => m.id !== par.mov.id));
+      }
+      await aplicarMovimentacoes(alteradas, false);
     } catch (error) {
       console.error("Erro ao excluir movimentação:", error);
-      Alert.alert("Erro", "Não foi possível excluir a movimentação.");
+      avisar("Erro", "Não foi possível excluir a movimentação.");
     }
   }
 
@@ -587,7 +651,7 @@ export default function Lotes() {
       setDeleteTarget(null);
     } catch (error) {
       console.error("Erro ao excluir lote:", error);
-      Alert.alert("Erro", "Não foi possível excluir o lote.");
+      avisar("Erro", "Não foi possível excluir o lote.");
     }
   }
 
@@ -617,7 +681,7 @@ export default function Lotes() {
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.container, { padding: containerPadding }, isTablet && !isDesktop && { maxWidth: maxWidthContent, alignSelf: "center" as const, width: "100%" }]}>
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View style={[styles.header, { paddingTop: headerPaddingTop }]} onLayout={cardLargo.onLayout}>
               <Text style={[styles.title, { fontSize: titleFontSize, flex: 1 }]} numberOfLines={1}>Lotes</Text>
               {!isDesktop && <DrawerToggleButton tintColor="#000000" />}
             </View>
@@ -689,6 +753,7 @@ export default function Lotes() {
                 {lotesFiltrados.map((lote) => (
                   <LoteCard
                     key={lote.id}
+                    largo={cardLargo.largo}
                     lote={lote}
                     gmdRealDiario={gmdRealMap.get(lote.id) ?? []}
                     embarqueAgendado={embarquesAgendadosMap.get(lote.id) ?? null}
@@ -742,7 +807,9 @@ export default function Lotes() {
             piqueteNome: l.piqueteNome,
             produtor: l.produtor,
           }))}
+        lotes={lotes}
         onAddMovimentacao={handleAddMovimentacao}
+        onUpdateMovimentacao={handleUpdateMovimentacao}
         onDeleteMovimentacao={handleDeleteMovimentacao}
         onTransferir={handleTransferir}
         onClose={() => {
@@ -858,6 +925,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

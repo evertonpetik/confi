@@ -11,6 +11,7 @@ import { RoteiroFormModal } from "@/components/RoteiroFormModal";
 import { SelectOption } from "@/components/Select";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import {
   addDocument,
@@ -45,6 +46,7 @@ type FiltroStatus = "ativos" | "inativos";
 export default function Roteiros() {
   const { primaryColor } = useTheme();
   const { isTablet, isDesktop, maxWidthContent, containerPadding, titleFontSize, headerPaddingTop } = useResponsive();
+  const cardLargo = useCardLargo();
   const [roteiros, setRoteiros] = useState<Roteiro[]>([]);
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
@@ -266,7 +268,7 @@ export default function Roteiros() {
               },
             ]}
           >
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View style={[styles.header, { paddingTop: headerPaddingTop }]} onLayout={cardLargo.onLayout}>
               <Text style={[styles.title, { fontSize: titleFontSize, flex: 1 }]} numberOfLines={1}>Roteiros</Text>
               {!isDesktop && <DrawerToggleButton tintColor="#000000" />}
             </View>
@@ -337,6 +339,7 @@ export default function Roteiros() {
                 {roteirosFiltrados.map((roteiro) => (
                   <RoteiroCard
                     key={roteiro.id}
+                    largo={cardLargo.largo}
                     roteiro={roteiro}
                     onEdit={handleEdit}
                     onDelete={handleDeleteRequest}
@@ -458,6 +461,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

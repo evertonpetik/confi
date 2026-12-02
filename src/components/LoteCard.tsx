@@ -1,6 +1,5 @@
+import { CardIndicador, CardLista, CardSelo } from "@/components/CardLista";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Feather } from "@expo/vector-icons";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export type Movimentacao = {
   id: string;
@@ -34,6 +33,11 @@ type LoteCardProps = {
   lote: Lote;
   gmdRealDiario: { data: string; gmdReal: number }[];
   embarqueAgendado?: { data: string; quantidade: number } | null;
+  /**
+   * Layout em uma linha só (lote | indicadores | ações), para quando a lista
+   * tem largura sobrando. Sem ele o card empilha.
+   */
+  largo?: boolean;
   onEdit: (lote: Lote) => void;
   onDelete: (lote: Lote) => void;
   onMovimentacoes: (lote: Lote) => void;
@@ -89,7 +93,17 @@ function formatDataBr(data: string): string {
   return partes.length === 3 ? `${partes[2]}/${partes[1]}` : data;
 }
 
-export function LoteCard({ lote, gmdRealDiario, embarqueAgendado, onEdit, onDelete, onMovimentacoes, onFaturamento, onAgendarEmbarque }: LoteCardProps) {
+export function LoteCard({
+  lote,
+  gmdRealDiario,
+  embarqueAgendado,
+  largo = false,
+  onEdit,
+  onDelete,
+  onMovimentacoes,
+  onFaturamento,
+  onAgendarEmbarque,
+}: LoteCardProps) {
   const { primaryColor } = useTheme();
   const qtdAtual = calcularQuantidadeAtual(lote.movimentacoes);
   const pesoMedio = calcularPesoMedio(lote.movimentacoes, lote.gmdEstimado);
@@ -114,229 +128,95 @@ export function LoteCard({ lote, gmdRealDiario, embarqueAgendado, onEdit, onDele
     ? pesoMedioInicial + somaGmdReal
     : null;
 
+  const selos: CardSelo[] = [
+    lote.ativo
+      ? { texto: "Ativo", cor: "#2E7D32", fundo: "#E8F5E9" }
+      : { texto: "Inativo", cor: "#C62828", fundo: "#FFEBEE" },
+  ];
+  if (embarqueAgendado) {
+    selos.push({
+      texto: `Embarque ${formatDataBr(embarqueAgendado.data)} · ${embarqueAgendado.quantidade}`,
+      cor: "#E65100",
+      fundo: "#FFF3E0",
+      icone: "truck",
+    });
+  }
+
+  const indicadores: CardIndicador[] = [
+    { rotulo: "Animais", valor: String(qtdAtual), largura: 60 },
+    {
+      rotulo: "KG Inicial",
+      valor: pesoMedioInicial > 0 ? `${pesoMedioInicial.toFixed(1)} kg` : "-",
+      largura: 76,
+    },
+    {
+      rotulo: "KG Previsto",
+      valor: pesoMedio > 0 ? `${pesoMedio.toFixed(1)} kg` : "-",
+      largura: 80,
+    },
+    { rotulo: "GMD Est.", valor: `${lote.gmdEstimado} kg`, largura: 68 },
+  ];
+  // No layout largo os indicadores do realizado aparecem sempre, para as
+  // colunas alinharem entre os cards; empilhado, só quando há dado.
+  if (largo || pesoReal !== null) {
+    indicadores.push({
+      rotulo: "KG Real",
+      valor: pesoReal !== null ? `${pesoReal.toFixed(1)} kg` : "-",
+      largura: 76,
+      cor: pesoReal !== null ? primaryColor : undefined,
+    });
+  }
+  if (largo || gmdRealMedio !== null) {
+    indicadores.push({
+      rotulo: "GMD Real",
+      valor: gmdRealMedio !== null ? `${gmdRealMedio.toFixed(3)} kg` : "-",
+      largura: 76,
+      cor: gmdRealMedio !== null ? primaryColor : undefined,
+    });
+  }
+  if (largo || gmdRealDiario.length > 0) {
+    indicadores.push({
+      rotulo: "Dias",
+      valor: gmdRealDiario.length > 0 ? String(gmdRealDiario.length) : "-",
+      largura: 44,
+    });
+  }
+
   return (
-    <View style={[styles.card, embarqueAgendado ? styles.cardEmbarque : null]}>
-      <View style={styles.content}>
-        <View style={styles.topRow}>
-          <Text style={styles.numero}>Lote {lote.numero}</Text>
-          <View
-            style={[
-              styles.badge,
-              lote.ativo ? styles.badgeAtivo : styles.badgeInativo,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                lote.ativo ? styles.badgeTextAtivo : styles.badgeTextInativo,
-              ]}
-            >
-              {lote.ativo ? "Ativo" : "Inativo"}
-            </Text>
-          </View>
-          {embarqueAgendado && (
-            <View style={[styles.badge, styles.badgeEmbarque]}>
-              <Feather name="truck" size={11} color="#E65100" />
-              <Text style={[styles.badgeText, styles.badgeTextEmbarque]}>
-                Embarque {formatDataBr(embarqueAgendado.data)} · {embarqueAgendado.quantidade}
-              </Text>
-            </View>
-          )}
-        </View>
-        {!!lote.raca && (
-          <Text style={styles.detalhe}>
-            {lote.raca} - {lote.categoria}
-          </Text>
-        )}
-        {!!lote.produtor && (
-          <Text style={styles.detalhe}>{lote.produtor}</Text>
-        )}
-        {!!lote.piqueteNome && (
-          <Text style={styles.detalhe}>Piquete: {lote.piqueteNome}</Text>
-        )}
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>Animais</Text>
-            <Text style={styles.statValue}>{qtdAtual}</Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>KG Inicial</Text>
-            <Text style={styles.statValue}>
-              {pesoMedioInicial > 0 ? `${pesoMedioInicial.toFixed(1)} kg` : "-"}
-            </Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>KG Previsto</Text>
-            <Text style={styles.statValue}>
-              {pesoMedio > 0 ? `${pesoMedio.toFixed(1)} kg` : "-"}
-            </Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>GMD Est.</Text>
-            <Text style={styles.statValue}>{lote.gmdEstimado} kg</Text>
-          </View>
-        </View>
-        {(pesoReal !== null || gmdRealMedio !== null) && (
-          <View style={styles.statsRow}>
-            {pesoReal !== null && (
-              <View style={styles.stat}>
-                <Text style={styles.statLabel}>KG Real</Text>
-                <Text style={[styles.statValue, styles.statValueReal, { color: primaryColor }]}>
-                  {pesoReal.toFixed(1)} kg
-                </Text>
-              </View>
-            )}
-            {gmdRealMedio !== null && (
-              <View style={styles.stat}>
-                <Text style={styles.statLabel}>GMD Real</Text>
-                <Text style={[styles.statValue, styles.statValueReal, { color: primaryColor }]}>
-                  {gmdRealMedio.toFixed(3)} kg
-                </Text>
-              </View>
-            )}
-            {gmdRealDiario.length > 0 && (
-              <View style={styles.stat}>
-                <Text style={styles.statLabel}>Dias</Text>
-                <Text style={styles.statValue}>{gmdRealDiario.length}</Text>
-              </View>
-            )}
-          </View>
-        )}
-      </View>
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onFaturamento(lote)}
-        >
-          <Feather name="dollar-sign" size={18} color="#FF9800" />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onMovimentacoes(lote)}
-        >
-          <Feather name="shopping-cart" size={18} color="#2E7D32" />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onAgendarEmbarque(lote)}
-        >
-          <Feather name="truck" size={18} color="#E65100" />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onEdit(lote)}
-        >
-          <Feather name="edit-2" size={18} color={primaryColor} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() => onDelete(lote)}
-        >
-          <Feather name="trash-2" size={18} color="#E53935" />
-        </TouchableOpacity>
-      </View>
-    </View>
+    <CardLista
+      titulo={`Lote ${lote.numero}`}
+      selos={selos}
+      detalhes={[
+        !!lote.raca && `${lote.raca} - ${lote.categoria}`,
+        lote.produtor,
+        !!lote.piqueteNome && `Piquete: ${lote.piqueteNome}`,
+      ]}
+      indicadores={indicadores}
+      largo={largo}
+      corDestaque={embarqueAgendado ? "#E65100" : undefined}
+      fundo={embarqueAgendado ? "#FFF8EF" : undefined}
+      acoes={[
+        {
+          icone: "dollar-sign",
+          cor: "#FF9800",
+          rotulo: "Faturamento",
+          onPress: () => onFaturamento(lote),
+        },
+        {
+          icone: "shopping-cart",
+          cor: "#2E7D32",
+          rotulo: "Movimentações",
+          onPress: () => onMovimentacoes(lote),
+        },
+        {
+          icone: "truck",
+          cor: "#E65100",
+          rotulo: "Agendar embarque",
+          onPress: () => onAgendarEmbarque(lote),
+        },
+        { icone: "edit-2", cor: primaryColor, rotulo: "Editar lote", onPress: () => onEdit(lote) },
+        { icone: "trash-2", cor: "#E53935", rotulo: "Excluir lote", onPress: () => onDelete(lote) },
+      ]}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#F5F5F5",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
-  cardEmbarque: {
-    backgroundColor: "#FFF8EF",
-    borderLeftWidth: 4,
-    borderLeftColor: "#E65100",
-  },
-  content: {
-    flex: 1,
-  },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  numero: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#1a1a1a",
-    flexShrink: 1,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  badgeAtivo: {
-    backgroundColor: "#E8F5E9",
-  },
-  badgeInativo: {
-    backgroundColor: "#FFEBEE",
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  badgeTextAtivo: {
-    color: "#2E7D32",
-  },
-  badgeTextInativo: {
-    color: "#C62828",
-  },
-  badgeEmbarque: {
-    backgroundColor: "#FFF3E0",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  badgeTextEmbarque: {
-    color: "#E65100",
-  },
-  detalhe: {
-    fontSize: 13,
-    color: "#888",
-    marginTop: 2,
-  },
-  statsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 8,
-    gap: 16,
-  },
-  stat: {
-    alignItems: "center",
-  },
-  statLabel: {
-    fontSize: 11,
-    color: "#999",
-  },
-  statValue: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1a1a1a",
-  },
-  statValueReal: {
-  },
-  actions: {
-    flexDirection: "column",
-    gap: 8,
-  },
-  actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

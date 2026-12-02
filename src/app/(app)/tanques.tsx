@@ -6,6 +6,7 @@ import { Tanque, TanqueCard } from "@/components/TanqueCard";
 import { TanqueFormModal } from "@/components/TanqueFormModal";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import {
   addDocument,
@@ -37,6 +38,7 @@ export default function Tanques() {
     titleFontSize,
     headerPaddingTop,
   } = useResponsive();
+  const cardLargo = useCardLargo();
   const [tanques, setTanques] = useState<Tanque[]>([]);
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
@@ -144,7 +146,7 @@ export default function Tanques() {
               },
             ]}
           >
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View style={[styles.header, { paddingTop: headerPaddingTop }]} onLayout={cardLargo.onLayout}>
               <Text
                 style={[styles.title, { fontSize: titleFontSize, flex: 1 }]}
                 numberOfLines={1}
@@ -181,6 +183,7 @@ export default function Tanques() {
                 {tanques.map((tanque) => (
                   <TanqueCard
                     key={tanque.id}
+                    largo={cardLargo.largo}
                     tanque={tanque}
                     onEdit={handleEdit}
                     onDelete={handleDeleteRequest}
@@ -257,6 +260,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

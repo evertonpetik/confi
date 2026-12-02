@@ -14,6 +14,7 @@ import { InsumoFormModal } from "@/components/InsumoFormModal";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import Aviso from "@/services/alerta";
 import {
@@ -38,12 +39,10 @@ import {
   View,
 } from "react-native";
 
-/** A partir desta largura o card cabe em uma linha: nome | indicadores | ações. */
-const LARGURA_MIN_CARD_LARGO = 760;
-
 export default function Insumos() {
   const { primaryColor } = useTheme();
   const { isTablet, isDesktop, maxWidthContent, containerPadding, titleFontSize, headerPaddingTop } = useResponsive();
+  const cardLargo = useCardLargo();
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [loading, setLoading] = useState(true);
   const progresso = useProgresso();
@@ -61,7 +60,6 @@ export default function Insumos() {
 
   // Largura útil da lista (medida no cabeçalho, que já está na tela durante o
   // carregamento): decide entre o card em uma linha e o empilhado.
-  const [larguraLista, setLarguraLista] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -356,7 +354,7 @@ export default function Insumos() {
           <View style={[styles.container, { padding: containerPadding }, isTablet && !isDesktop && { maxWidth: maxWidthContent, alignSelf: "center" as const, width: "100%" }]}>
             <View
               style={[styles.header, { paddingTop: headerPaddingTop }]}
-              onLayout={(e) => setLarguraLista(e.nativeEvent.layout.width)}
+              onLayout={cardLargo.onLayout}
             >
               <Text style={[styles.title, { fontSize: titleFontSize, flex: 1 }]} numberOfLines={1}>Insumos</Text>
               {!isDesktop && <DrawerToggleButton tintColor="#000000" />}
@@ -392,7 +390,7 @@ export default function Insumos() {
                   <InsumoCard
                     key={insumo.id}
                     insumo={insumo}
-                    largo={larguraLista >= LARGURA_MIN_CARD_LARGO}
+                    largo={cardLargo.largo}
                     onEdit={handleEdit}
                     onDelete={handleDeleteRequest}
                     onCompras={handleCompras}

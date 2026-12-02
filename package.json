@@ -10,11 +10,12 @@
     "verificar:sisbov": "npx --yes tsx scripts/verificar-sisbov.ts",
     "verificar:gta": "npx --yes tsx scripts/verificar-gta.ts",
     "verificar:pdf": "node scripts/verificar-extracao-pdf.js",
-    "verificar": "npm run verificar:sisbov && npm run verificar:gta && npm run verificar:pdf && npm run verificar:planilha && npm run verificar:ms && npm run verificar:gmd && npm run verificar:insumos && npx tsc --noEmit",
+    "verificar": "npm run verificar:sisbov && npm run verificar:gta && npm run verificar:pdf && npm run verificar:planilha && npm run verificar:ms && npm run verificar:gmd && npm run verificar:insumos && npm run verificar:lotes && npx tsc --noEmit",
     "verificar:planilha": "npx --yes tsx scripts/verificar-planilha.ts",
     "verificar:ms": "npx --yes tsx scripts/verificar-conferencia-ms.ts",
     "verificar:gmd": "npx --yes tsx scripts/verificar-gmd.ts",
-    "verificar:insumos": "npx --yes tsx scripts/verificar-insumos.ts"
+    "verificar:insumos": "npx --yes tsx scripts/verificar-insumos.ts",
+    "verificar:lotes": "npx --yes tsx scripts/verificar-lotes.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

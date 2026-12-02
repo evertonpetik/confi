@@ -10,6 +10,7 @@ import type { Tanque } from "@/components/TanqueCard";
 import type { Veiculo } from "@/components/VeiculoCard";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
+import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import { getCollection } from "@/services/firestoreService";
 import { Feather } from "@expo/vector-icons";
@@ -35,6 +36,7 @@ export default function HistoricoCombustivel() {
     titleFontSize,
     headerPaddingTop,
   } = useResponsive();
+  const cardLargo = useCardLargo();
 
   const [abastecimentos, setAbastecimentos] = useState<AbastecimentoItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -142,7 +144,7 @@ export default function HistoricoCombustivel() {
               },
             ]}
           >
-            <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
+            <View style={[styles.header, { paddingTop: headerPaddingTop }]} onLayout={cardLargo.onLayout}>
               <Text
                 style={[styles.title, { fontSize: titleFontSize, flex: 1 }]}
                 numberOfLines={1}
@@ -220,7 +222,7 @@ export default function HistoricoCombustivel() {
             ) : (
               <View style={styles.list}>
                 {filtered.map((item) => (
-                  <AbastecimentoCard key={item.id} item={item} />
+                  <AbastecimentoCard key={item.id} item={item} largo={cardLargo.largo} />
                 ))}
               </View>
             )}
@@ -308,6 +310,6 @@ const styles = StyleSheet.create({
   },
   list: {
     marginTop: 24,
-    gap: 12,
+    gap: 8,
   },
 });

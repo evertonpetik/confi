@@ -60,10 +60,15 @@ CRUD de produtores (`ProdutorCard`, `ProdutorFormModal`). Busca UF/município na
 ### 4.3 `lotes.tsx`
 CRUD de lotes e suas movimentações. Carrega tabelas auxiliares (`raca`, `categoria`, `compensatorio`, `implante`, `tamanhoCorporal`, `produtores`, `movimentacao`, `piquetes`) e o `historicoMapaTrato` para o financeiro.
 
+- **Lista**: um card compacto por lote (`LoteCard` sobre `CardLista`) — em telas largas (lista ≥ 1080 px) tudo em uma linha (lote e selos | animais | KG inicial/previsto/real | GMD estimado/real | dias | ações); em telas estreitas os indicadores quebram em linhas de até 4. Lote com embarque agendado fica destacado em laranja.
 - `LoteFormModal`: número sequencial automático, raça, categoria, compensatório, implante, tamanho corporal, produtor, GMD estimado, **peso de abate** (meta), piquete (só piquetes livres), ativo. Permite criar produtor inline.
-- `MovimentacaoFormModal`: Entrada/Saída com tipo (da tabela `movimentacao`), data, quantidade, peso médio, observação. Saída que zera o lote inativa-o e remove o piquete de todos os roteiros.
+- **Movimentações** (`MovimentacaoFormModal`, ícone do carrinho): extrato do lote montado por `utils/loteMovimentacoes.ts` — entradas e saídas em ordem cronológica, com o saldo de animais após cada uma (no mesmo dia a entrada vem antes da saída). Filtros *Todas* (padrão) / *Entradas* / *Saídas*, ordem mais recentes ↔ mais antigas e paginação de 30 em 30. Resumo com quantidade atual e KG previsto hoje.
+  - **Lançamento** em tela própria (*Nova Movimentação*): Entrada/Saída com tipo (da tabela `movimentacao`), data, quantidade, peso médio, observação. Saída do tipo transferência pede o lote de destino e gera o par Saída/Entrada (`services/transferenciaLote.ts`).
+  - **Edição**: movimentação comum tem todos os campos editáveis (não vira transferência na edição). Em **transferência entre lotes** só data, quantidade e peso mudam, e a outra ponta — localizada por `localizarParTransferencia` (lote citado na observação, evento oposto, mesma data/quantidade/peso) — é atualizada junto; a quantidade não pode passar do saldo do lote de origem.
+  - **Exclusão** com confirmação; excluir uma transferência exclui também a movimentação correspondente no outro lote.
+  - Movimentação (nova ou editada) que zera o saldo de um lote ativo inativa-o e remove o piquete de todos os roteiros. Não há reativação automática ao editar/excluir.
 - `TransferenciaLoteModal`: transfere animais entre lotes (`services/transferenciaLote.ts`) gerando Saída na origem e Entrada no destino com tipo "Transferência".
-- `AgendarEmbarqueModal`: grava em `lotes/{id}/embarquesAgendados` (data, quantidade, observação, status `agendado`/`cancelado`). Embarque total previsto para hoje tira o lote do mapa de trato; parcial reduz a quantidade.
+- `AgendarEmbarqueModal`: grava em `lotes/{id}/embarquesAgendados` (data, quantidade, observação, status `agendado`/`cancelado`). Lista os agendamentos pendentes em ordem de data, com **edição** (`atualizarEmbarqueAgendado`) e cancelamento com confirmação; o lançamento fica em tela própria (*Novo Agendamento*), aberta direto quando não há nada agendado. Embarque total previsto para hoje tira o lote do mapa de trato; parcial reduz a quantidade.
 - `FaturamentoModal`: lista por dia os kg de MS consumidos e o custo do lote (de `historicoMapaTrato.custoPorLote` / `msPorLote`) e o custo acumulado.
 - Inativar lote limpa piquete e o remove dos roteiros; excluir lote exige confirmação.
 
@@ -206,6 +211,7 @@ A identidade visual (cor e logo) saiu desta tela: é configurada **por fazenda**
 
 | Componente | Papel |
 | --- | --- |
+| `CardLista` + hook `useCardLargo` | Card compacto das listas de cadastro (`LoteCard`, `InsumoCard`, `DietaCard`, `RoteiroCard`, `ProdutorCard`, `TanqueCard`, `VeiculoCard`, `AbastecimentoCard`): título, selos, detalhes, indicadores em colunas de largura fixa e botões de ação redondos. A tela mede a largura da lista (`useCardLargo`, padrão 760 px; lotes 1080 px) e passa `largo` ao card: largo = uma linha; estreito = identificação + ações e indicadores em linhas de até 4 |
 | `LoteCard` | Exporta `calcularQuantidadeAtual`, `calcularPesoMedio`, `calcularPesoMedioInicial`; mostra qtde, peso projetado, GMD estimado/real, próximo embarque |
 | `InsumoCard` | Tipos `Compra`, `Saida`, `ConferenciaMS`, `PesagemMS`, `Insumo`; `calcularEstoque`, `calcularPrecoMedio`, autonomia |
 | `CargaModal` / `DescargaModal` | Registro por trato; `DescargaModal` exibe `getCmsRealizado` e `getGmdReal` (via `utils/gmdCalc.ts`) |

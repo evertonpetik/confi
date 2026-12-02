@@ -27,6 +27,18 @@ export async function agendarEmbarque(
   });
 }
 
+export async function atualizarEmbarqueAgendado(
+  loteId: string,
+  embarqueId: string,
+  params: { data: string; quantidade: number; observacao?: string }
+): Promise<void> {
+  await updateDocument(["lotes", loteId, "embarquesAgendados"], embarqueId, {
+    data: params.data,
+    quantidade: params.quantidade,
+    observacao: params.observacao?.trim() ?? "",
+  });
+}
+
 export async function cancelarEmbarqueAgendado(
   loteId: string,
   embarqueId: string

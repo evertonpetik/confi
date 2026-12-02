@@ -1,5 +1,4 @@
-import { Feather } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
+import { CardIndicador, CardLista } from "@/components/CardLista";
 
 export type AbastecimentoItem = {
   id: string;
@@ -23,6 +22,8 @@ export type AbastecimentoItem = {
 
 type AbastecimentoCardProps = {
   item: AbastecimentoItem;
+  /** Layout em uma linha só, para quando a lista tem largura sobrando. */
+  largo?: boolean;
 };
 
 const TIPO_MARCADOR: Record<string, string> = {
@@ -31,7 +32,7 @@ const TIPO_MARCADOR: Record<string, string> = {
   equipamento: "",
 };
 
-export function AbastecimentoCard({ item }: AbastecimentoCardProps) {
+export function AbastecimentoCard({ item, largo = false }: AbastecimentoCardProps) {
   const unit = TIPO_MARCADOR[item.veiculoTipo] ?? "";
   const consumoUnit = item.veiculoTipo === "veiculo" ? "L/km" : "L/h";
 
@@ -39,125 +40,42 @@ export function AbastecimentoCard({ item }: AbastecimentoCardProps) {
   const [year, month, day] = (item.data ?? "").split("-");
   const dataFormatada = day && month && year ? `${day}/${month}/${year}` : item.data;
 
+  const temMarcador = item.veiculoTipo !== "equipamento" && item.marcadorAtual > 0;
+  const temConsumo = item.consumo !== null && item.consumo > 0;
+
+  const indicadores: CardIndicador[] = [
+    { rotulo: "Litros", valor: `${item.litros.toLocaleString("pt-BR")} L`, largura: 80 },
+  ];
+  // No layout largo as colunas aparecem sempre, para alinharem entre os cards.
+  if (largo || temMarcador) {
+    indicadores.push({
+      rotulo: item.veiculoTipo === "veiculo" ? "Hodometro" : "Horimetro",
+      valor: temMarcador
+        ? `${item.marcadorAnterior.toLocaleString("pt-BR")} -> ${item.marcadorAtual.toLocaleString("pt-BR")} ${unit}`
+        : "-",
+      largura: 170,
+    });
+  }
+  if (largo || temConsumo) {
+    indicadores.push({
+      rotulo: "Consumo",
+      valor: temConsumo ? `${(item.consumo as number).toFixed(2)} ${consumoUnit}` : "-",
+      largura: 90,
+    });
+  }
+
   return (
-    <View style={styles.card}>
-      <View style={styles.content}>
-        <View style={styles.topRow}>
-          <Text style={styles.nome}>{item.veiculoNome}</Text>
-          {item.criadoOffline && (
-            <View style={styles.badge}>
-              <Feather name="wifi-off" size={10} color="#E65100" />
-              <Text style={styles.badgeText}>Offline</Text>
-            </View>
-          )}
-        </View>
-
-        <Text style={styles.detalhe}>
-          {dataFormatada} as {item.hora} - {item.tanqueNome}
-        </Text>
-
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>Litros</Text>
-            <Text style={styles.statValue}>
-              {item.litros.toLocaleString("pt-BR")} L
-            </Text>
-          </View>
-
-          {item.veiculoTipo !== "equipamento" && item.marcadorAtual > 0 && (
-            <View style={styles.stat}>
-              <Text style={styles.statLabel}>
-                {item.veiculoTipo === "veiculo" ? "Hodometro" : "Horimetro"}
-              </Text>
-              <Text style={styles.statValue}>
-                {item.marcadorAnterior.toLocaleString("pt-BR")} {"->"}{" "}
-                {item.marcadorAtual.toLocaleString("pt-BR")} {unit}
-              </Text>
-            </View>
-          )}
-
-          {item.consumo !== null && item.consumo > 0 && (
-            <View style={styles.stat}>
-              <Text style={styles.statLabel}>Consumo</Text>
-              <Text style={styles.statValue}>
-                {item.consumo.toFixed(2)} {consumoUnit}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {!!item.observacao && (
-          <Text style={styles.observacao}>{item.observacao}</Text>
-        )}
-      </View>
-    </View>
+    <CardLista
+      titulo={item.veiculoNome}
+      selos={
+        item.criadoOffline
+          ? [{ texto: "Offline", cor: "#E65100", fundo: "#FFF3E0", icone: "wifi-off" }]
+          : []
+      }
+      detalhes={[`${dataFormatada} as ${item.hora} - ${item.tanqueNome}`]}
+      nota={item.observacao}
+      indicadores={indicadores}
+      largo={largo}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#F5F5F5",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
-  content: {
-    flex: 1,
-  },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  nome: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#1a1a1a",
-    flexShrink: 1,
-  },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    backgroundColor: "#FFF3E0",
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#E65100",
-  },
-  detalhe: {
-    fontSize: 13,
-    color: "#888",
-    marginTop: 2,
-  },
-  statsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 8,
-    gap: 16,
-  },
-  stat: {
-    alignItems: "center",
-  },
-  statLabel: {
-    fontSize: 11,
-    color: "#999",
-  },
-  statValue: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1a1a1a",
-  },
-  observacao: {
-    fontSize: 12,
-    color: "#666",
-    fontStyle: "italic",
-    marginTop: 8,
-  },
-});
