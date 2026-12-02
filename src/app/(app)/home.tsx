@@ -817,34 +817,60 @@ export default function Home() {
   const cardBasis = isDesktop ? ("30%" as const) : ("47%" as const);
 
   // Table column definitions
-  const columns: { key: keyof LoteReportRow; label: string; width: number; format?: (v: LoteReportRow) => string }[] = [
+  // `total`: o que a coluna mostra na linha de totais (soma ou média das linhas visíveis)
+  const columns: {
+    key: keyof LoteReportRow;
+    label: string;
+    width: number;
+    format?: (v: LoteReportRow) => string;
+    total?: "soma" | "media";
+  }[] = [
     { key: "piquete", label: "Piquete", width: 100 },
     { key: "loteNumero", label: "Lote", width: 70, format: (r) => `${r.loteNumero}` },
     { key: "dieta", label: "Dieta", width: 100 },
-    { key: "quantidade", label: "Qtde", width: 60, format: (r) => `${r.quantidade}` },
+    { key: "quantidade", label: "Qtde", width: 60, format: (r) => `${r.quantidade}`, total: "soma" },
     { key: "produtor", label: "Produtor", width: 110 },
     { key: "categoria", label: "Categoria", width: 100 },
     { key: "dataEntrada", label: "Dt Entrada", width: 90 },
-    { key: "pesoEntrada", label: "Peso Ent.", width: 80, format: (r) => r.pesoEntrada > 0 ? r.pesoEntrada.toFixed(1) : "-" },
-    { key: "diasTrato", label: "Dias", width: 55, format: (r) => `${r.diasTrato}` },
+    { key: "pesoEntrada", label: "Peso Ent.", width: 80, format: (r) => r.pesoEntrada > 0 ? r.pesoEntrada.toFixed(1) : "-", total: "media" },
+    { key: "diasTrato", label: "Dias", width: 55, format: (r) => r.diasTrato.toFixed(0), total: "media" },
     { key: "raca", label: "Raca", width: 110 },
-    { key: "consMOCab", label: "MO/cab Ontem", width: 80, format: (r) => r.consMOCab > 0 ? r.consMOCab.toFixed(1) : "-" },
-    { key: "consMSCab", label: "MS/cab Ontem", width: 80, format: (r) => r.consMSCab > 0 ? r.consMSCab.toFixed(2) : "-" },
-    { key: "cmsPctPV", label: "CMS %PV Ontem", width: 80, format: (r) => formatPercent(r.cmsPctPV) },
-    { key: "consMOCabPrev", label: "MO/cab Prev.", width: 80, format: (r) => r.consMOCabPrev > 0 ? r.consMOCabPrev.toFixed(1) : "-" },
-    { key: "consMSCabPrev", label: "MS/cab Prev.", width: 80, format: (r) => r.consMSCabPrev > 0 ? r.consMSCabPrev.toFixed(2) : "-" },
-    { key: "cmsPctPVPrev", label: "CMS %PV Prev.", width: 80, format: (r) => formatPercent(r.cmsPctPVPrev) },
+    { key: "consMOCab", label: "MO/cab Ontem", width: 80, format: (r) => r.consMOCab > 0 ? r.consMOCab.toFixed(1) : "-", total: "media" },
+    { key: "consMSCab", label: "MS/cab Ontem", width: 80, format: (r) => r.consMSCab > 0 ? r.consMSCab.toFixed(2) : "-", total: "media" },
+    { key: "cmsPctPV", label: "CMS %PV Ontem", width: 80, format: (r) => formatPercent(r.cmsPctPV), total: "media" },
+    { key: "consMOCabPrev", label: "MO/cab Prev.", width: 80, format: (r) => r.consMOCabPrev > 0 ? r.consMOCabPrev.toFixed(1) : "-", total: "media" },
+    { key: "consMSCabPrev", label: "MS/cab Prev.", width: 80, format: (r) => r.consMSCabPrev > 0 ? r.consMSCabPrev.toFixed(2) : "-", total: "media" },
+    { key: "cmsPctPVPrev", label: "CMS %PV Prev.", width: 80, format: (r) => formatPercent(r.cmsPctPVPrev), total: "media" },
     { key: "leituraCocho", label: "Leit. Cocho", width: 80 },
-    { key: "gmdEstimado", label: "GMD Est.", width: 75, format: (r) => r.gmdEstimado > 0 ? r.gmdEstimado.toFixed(3) : "-" },
-    { key: "pesoHojeProjetado", label: "Peso Proj.", width: 80, format: (r) => r.pesoHojeProjetado > 0 ? r.pesoHojeProjetado.toFixed(1) : "-" },
-    { key: "gmdRealMedio", label: "GMD Real", width: 75, format: (r) => r.gmdRealMedio > 0 ? r.gmdRealMedio.toFixed(3) : "-" },
-    { key: "pesoReal", label: "Peso Real", width: 80, format: (r) => r.pesoReal > 0 ? r.pesoReal.toFixed(1) : "-" },
-    { key: "cmsPctPVMedio", label: "CMS %PV Med", width: 90, format: (r) => formatPercent(r.cmsPctPVMedio) },
+    { key: "gmdEstimado", label: "GMD Est.", width: 75, format: (r) => r.gmdEstimado > 0 ? r.gmdEstimado.toFixed(3) : "-", total: "media" },
+    { key: "pesoHojeProjetado", label: "Peso Proj.", width: 80, format: (r) => r.pesoHojeProjetado > 0 ? r.pesoHojeProjetado.toFixed(1) : "-", total: "media" },
+    { key: "gmdRealMedio", label: "GMD Real", width: 75, format: (r) => r.gmdRealMedio > 0 ? r.gmdRealMedio.toFixed(3) : "-", total: "media" },
+    { key: "pesoReal", label: "Peso Real", width: 80, format: (r) => r.pesoReal > 0 ? r.pesoReal.toFixed(1) : "-", total: "media" },
+    { key: "cmsPctPVMedio", label: "CMS %PV Med", width: 90, format: (r) => formatPercent(r.cmsPctPVMedio), total: "media" },
   ];
 
   function getCellValue(row: LoteReportRow, col: typeof columns[number]): string {
     if (col.format) return col.format(row);
     return String(row[col.key]);
+  }
+
+  /**
+   * Célula da linha de totais: soma na quantidade e média simples nas demais
+   * colunas numéricas, sobre as linhas recebidas (as visíveis, então acompanha
+   * os filtros). Lote sem valor na coluna (mostrado como "-") não entra na média.
+   */
+  function getTotalValue(rows: LoteReportRow[], col: typeof columns[number]): string {
+    if (col.key === "piquete") return "Total";
+    if (!col.total) return "";
+    const valores = rows
+      .filter((row) => getCellValue(row, col) !== "-")
+      .map((row) => row[col.key])
+      .filter((v): v is number => typeof v === "number");
+    if (valores.length === 0) return col.total === "soma" ? "0" : "-";
+    const soma = valores.reduce((acc, v) => acc + v, 0);
+    const valor = col.total === "soma" ? soma : soma / valores.length;
+    // Reaproveita a formatação da coluna numa linha só com o valor calculado
+    return getCellValue({ ...rows[0], [col.key]: valor }, col);
   }
 
   function getUniqueColumnValues(col: typeof columns[number]): string[] {
@@ -946,6 +972,9 @@ export default function Home() {
         return `<tr>${cells}</tr>`;
       })
       .join("");
+    const totalCells = columns
+      .map((c) => `<td>${escapeHtml(getTotalValue(rows, c))}</td>`)
+      .join("");
     const dataGeracao = new Date().toLocaleDateString("pt-BR");
     return `<!DOCTYPE html>
 <html>
@@ -959,13 +988,14 @@ export default function Home() {
   th, td { border: 0.5px solid #BBB; padding: 2px 3px; font-size: 6.5px; text-align: left; overflow: hidden; word-wrap: break-word; }
   th { background-color: ${primaryColor}; color: #FFF; font-weight: bold; }
   tr:nth-child(even) td { background-color: #F5F7FA; }
+  tr.total td { background-color: #E3E8EF; font-weight: bold; border-top: 1px solid #888; }
 </style>
 </head>
 <body>
 <h1>Relatório de Lotes Ativos — ${dataGeracao}</h1>
 <table>
 <thead><tr>${headerCells}</tr></thead>
-<tbody>${bodyRows}</tbody>
+<tbody>${bodyRows}<tr class="total">${totalCells}</tr></tbody>
 </table>
 </body>
 </html>`;
@@ -1295,6 +1325,16 @@ export default function Home() {
                               })}
                             </View>
                           ))}
+                          {/* Totais das linhas visíveis */}
+                          <View style={[styles.tableDataRow, styles.tableTotalRow]}>
+                            {columns.map((col) => (
+                              <View key={col.key} style={[styles.tableDataCell, { width: col.width }]}>
+                                <Text style={[styles.tableDataText, styles.tableTotalText]} numberOfLines={1}>
+                                  {getTotalValue(visibleRows, col)}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
                         </View>
                       </ScrollView>
                     </View>
@@ -1547,6 +1587,14 @@ const styles = StyleSheet.create({
   },
   tableDataTextEmbarque: {
     color: "#E65100",
+    fontWeight: "700",
+  },
+  tableTotalRow: {
+    backgroundColor: "#E3E8EF",
+    borderTopWidth: 1,
+    borderTopColor: "#B0BEC5",
+  },
+  tableTotalText: {
     fontWeight: "700",
   },
   dietaCell: {
