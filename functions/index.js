@@ -474,3 +474,60 @@ exports.extrairTextoGta = onRequest(
     }
   }
 );
+
+// ── Espelho Firestore → BigQuery (fonte do Power BI) ──────────────────────
+
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { BigQuery } = require("@google-cloud/bigquery");
+
+const BQ_DATASET = "confi";
+const bigquery = new BigQuery();
+
+/**
+ * Grava cada criação/alteração/exclusão do documento como uma linha em
+ * `<tabela>_raw_changelog`. O estado atual de cada documento sai da view
+ * `<tabela>_raw_latest` (docs/bigquery/setup.sql), e o Relatório Histórico
+ * da view `relatorio_historico` (docs/bigquery/relatorio-historico.sql).
+ *
+ * Os documentos que já existiam antes do deploy entram pelo
+ * scripts/bigquery-backfill.js.
+ */
+function espelharNoBigQuery(documento, tabela) {
+  return onDocumentWritten(
+    {
+      document: documento,
+      // o Firestore é nam5; us-central1 é a região de functions mais próxima
+      region: "us-central1",
+      memory: "256MiB",
+      // falha de gravação reexecuta o evento em vez de perder a alteração
+      retry: true,
+    },
+    async (event) => {
+      const antes = event.data.before;
+      const depois = event.data.after;
+      const linha = {
+        timestamp: event.time,
+        event_id: event.id,
+        document_path: event.document,
+        operation: !depois.exists ? "DELETE" : antes.exists ? "UPDATE" : "CREATE",
+        data: depois.exists ? JSON.stringify(depois.data()) : null,
+      };
+      // insertId = id do evento: a reexecução não duplica a linha
+      await bigquery
+        .dataset(BQ_DATASET)
+        .table(`${tabela}_raw_changelog`)
+        .insert([{ insertId: event.id, json: linha }], { raw: true });
+    }
+  );
+}
+
+exports.bqFazendas = espelharNoBigQuery("fazendas/{fazendaId}", "fazendas");
+exports.bqLotes = espelharNoBigQuery("fazendas/{fazendaId}/lotes/{loteId}", "lotes");
+exports.bqLotesMovimentacoes = espelharNoBigQuery(
+  "fazendas/{fazendaId}/lotes/{loteId}/movimentacoes/{movimentacaoId}",
+  "lotes_movimentacoes"
+);
+exports.bqHistoricoMapaTrato = espelharNoBigQuery(
+  "fazendas/{fazendaId}/historicoMapaTrato/{historicoId}",
+  "historico_mapa_trato"
+);

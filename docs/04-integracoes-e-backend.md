@@ -8,6 +8,8 @@
 | --- | --- | --- |
 | Vercel (`confi-gilt.vercel.app`) | Web build do app (`dist/`) + `api/*` | Node 18+/Edge |
 | Firebase Functions (`southamerica-east1`) | `consultarGTA`, `resolverCaptchaSintegra`, `extrairTextoGta` | Node (v2 `onRequest`) |
+| Firebase Functions (`us-central1`) | `bqFazendas`, `bqLotes`, `bqLotesMovimentacoes`, `bqHistoricoMapaTrato` | Node 22 (v2 `onDocumentWritten`) |
+| BigQuery (dataset `confi`, US) | Espelho do Firestore + view `relatorio_historico` para o Power BI | — |
 | Firebase | Firestore, Auth, Storage | — |
 | Meta | WhatsApp Cloud API (Graph) | — |
 | Anthropic | Messages API | — |
@@ -59,6 +61,21 @@ Observação de concorrência: `setCurrentFazendaId` é variável de módulo; o 
 | `consultarGTA` | 120 s, 256 MiB | Abre sessão no portal do MAPA, resolve reCAPTCHA v2 via Capsolver (`createTask`/`getTaskResult`, polling 3 s × 30), submete o código de barras e parseia o HTML em `GTAData` (identificação, espécie, emissão, origem, destino, animais[], totalAnimais) |
 | `resolverCaptchaSintegra` | 120 s, 256 MiB | Resolve o reCAPTCHA do SEFAZ-MS e devolve `{token}` (CORS habilitado; chamada direta do app) |
 | `extrairTextoGta` | 60 s, 512 MiB | Recebe até 20 PDFs em base64, descomprime streams FlateDecode (`zlib`) e extrai operadores de texto → `{resultados: [{indice, texto|erro}]}` |
+| `bqFazendas`, `bqLotes`, `bqLotesMovimentacoes`, `bqHistoricoMapaTrato` | `us-central1`, 256 MiB, retry | Gatilhos `onDocumentWritten`: cada alteração vira uma linha em `<tabela>_raw_changelog` no BigQuery (§4.1) |
+
+### 4.1 Espelho no BigQuery (Power BI)
+
+Dataset `confi-5c988.confi` (US). As coleções `fazendas`, `lotes`, `lotes/*/movimentacoes` e `historicoMapaTrato` são espelhadas em tempo real pelos gatilhos `bq*`.
+
+| Objeto | Origem | Conteúdo |
+| --- | --- | --- |
+| `<tabela>_raw_changelog` | gatilhos `bq*` + `scripts/bigquery-backfill.js` | Uma linha por alteração: `timestamp`, `event_id`, `document_path`, `operation` (`CREATE`/`UPDATE`/`DELETE`/`IMPORT`), `data` (documento em JSON) |
+| `<tabela>_raw_latest` | `docs/bigquery/setup.sql` | View com o estado atual de cada documento |
+| `relatorio_historico` | `docs/bigquery/relatorio-historico.sql` | View com o Relatório Histórico (mesmas regras de `relatorioHistoricoLotes.ts`), filtrada para a fazenda `zumNVjjrlKxidHRPHjVv`; é a tabela lida pelo Power BI |
+
+Mudou uma regra em `relatorioHistoricoLotes.ts`? Replique no `.sql` e rode-o de novo. Os documentos anteriores ao deploy dos gatilhos entraram pelo `scripts/bigquery-backfill.js` (reexecutável).
+
+Deploy sempre com `--only functions:<nome>`: a função `consultarSintegra` está publicada mas não existe neste código-fonte, e um deploy geral com `--force` a apagaria.
 
 ---
 
