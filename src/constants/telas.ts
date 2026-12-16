@@ -65,6 +65,11 @@ export const TELAS: TelaDef[] = [
   { route: "abastecimento", label: "Abastecimento", modulo: "abastecimento", icon: "droplet" },
   { route: "historico-combustivel", label: "Hist. Combustivel", modulo: "abastecimento", icon: "list" },
 
+  // ── iAgri ──
+  { route: "home-iagri", label: "Estoque", modulo: "iagri", icon: "home" },
+  { route: "insumos-lavoura", label: "Insumos", modulo: "iagri", icon: "package" },
+  { route: "movimentacoes-lavoura", label: "Lançamentos", modulo: "iagri", icon: "repeat" },
+
   // ── Comuns ──
   { route: "configuracoes", label: "Configuracoes", modulo: "comum", icon: "settings" },
   { route: "signup", label: "Usuarios", modulo: "comum", icon: "user-plus", selecionavel: false },
@@ -74,6 +79,7 @@ export const MODULO_LABEL: Record<ModuloId, string> = {
   iconfi: "iConfi",
   ifarm: "iFarm",
   abastecimento: "Abastecimento",
+  iagri: "iAgri",
 };
 
 export type PerfilAcesso = {

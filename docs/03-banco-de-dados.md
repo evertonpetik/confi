@@ -66,7 +66,11 @@ fazendas/{fazendaId}
 │   ── Abastecimento ──
 ├── tanques/{id}
 ├── veiculos/{id}
-└── abastecimentos/{id}
+├── abastecimentos/{id}
+│
+│   ── iAgri ──
+├── insumosLavoura/{id}
+└── movimentacoesLavoura/{id}               ← entradas, aplicações e saídas de todos os insumos
 
 whatsappSessoes/{telefone}/mensagens/{timestamp_u|a}   ← raiz (servidor)
 whatsappUsuarios/{id}                                   ← raiz (lido só pelo cron; cadastro externo)
@@ -396,7 +400,40 @@ Correções nunca editam/apagam: grava-se um `estorno` apontando o original.
 
 ---
 
-## 9. Regras de segurança (`firestore.rules`)
+## 9. iAgri (`src/services/estoqueLavoura.ts`, tipos em `src/utils/estoqueLavoura.ts`)
+
+O saldo **não é gravado** em lugar nenhum: é a soma das movimentações (§19 de [02-calculos.md](./02-calculos.md)). As movimentações ficam em uma coleção só, e não em subcoleções por insumo, para a tela de estoque montar a posição de todos os produtos com duas leituras. O nome `insumosLavoura` evita confusão com `insumos`, que é o estoque de ração do iConfi.
+
+### `insumosLavoura/{id}`
+| Campo | Tipo | Descrição |
+| --- | --- | --- |
+| nome | string | Nome comercial (único na fazenda, validado na tela) |
+| categoria | string | Herbicida, Inseticida, Fungicida, Adjuvante, Fertilizante, Corretivo, Semente, Inoculante, Tratamento de sementes, Outros |
+| unidade | string | `L`, `mL`, `kg`, `g`, `t`, `sc`, `un`, `dose` — não muda depois do primeiro lançamento |
+| fabricante, principioAtivo, observacao | string | Opcionais |
+| estoqueMinimo | number \| null | Saldo ≤ mínimo = "estoque baixo" |
+| fotoUrl, fotoPath | string \| null | Foto da embalagem no Storage (URL de download e caminho) |
+| criadoEm | string ISO | |
+
+### `movimentacoesLavoura/{id}`
+| Campo | Tipo | Descrição |
+| --- | --- | --- |
+| insumoId | string | Documento de `insumosLavoura` |
+| tipo | `entrada \| aplicacao \| saida` | Define o sinal |
+| data | string | `yyyy-mm-dd` |
+| quantidade | number | Sempre positiva, na unidade do insumo |
+| valorUnitario | number \| null | Só entrada: R$ por unidade (custo médio) |
+| fornecedor, notaFiscal | string | Só entrada |
+| talhao, cultura | string | Só aplicação (talhão obrigatório) |
+| areaHa | number \| null | Só aplicação: área tratada, para a dose/ha |
+| motivo | string | Origem da entrada (Compra, Saldo inicial…) ou motivo da saída (obrigatório) |
+| observacao | string | |
+| lancamentoId | string | Comum aos produtos lançados juntos (mesma nota ou mesma calda) |
+| criadoEm, criadoPor | string | ISO e nome do usuário |
+
+---
+
+## 10. Regras de segurança (`firestore.rules`)
 
 ```
 usuarios/{uid}      read: próprio ou admin · create: próprio · update/delete: próprio ou admin
@@ -412,9 +449,11 @@ tudo o mais         negado
 fazendas/{fazendaId}/**   read: temAcessoAFazenda · write: temAcessoAFazenda e tamanho < 20 MB
 tudo o mais               negado
 ```
-Conteúdo: PDFs das GTAs em `fazendas/{fazendaId}/gtas/{serie}{numero}.pdf` e a logo da fazenda em `fazendas/{fazendaId}/config/logo.png`.
+Conteúdo: PDFs das GTAs em `fazendas/{fazendaId}/gtas/{serie}{numero}.pdf`, a logo da fazenda em `fazendas/{fazendaId}/config/logo.png` e as fotos de embalagem do iAgri em `fazendas/{fazendaId}/iagri/insumos/{insumoId}/embalagem_{timestamp}.jpg`.
 
-## 10. Índices compostos (`firestore.indexes.json`)
+A regra de `write` avalia `request.resource.size`, e em exclusões `request.resource` é nulo; por isso o app trata como opcional apagar a foto antiga ao trocar/remover a foto ou excluir o insumo (`apagarFoto` só registra um aviso se for negado) — o arquivo pode ficar órfão no Storage.
+
+## 11. Índices compostos (`firestore.indexes.json`)
 
 | Coleção (collectionGroup, escopo COLLECTION) | Campos |
 | --- | --- |
@@ -427,7 +466,7 @@ Consultas com `orderBy` simples (`leituras` por `data`, `pesagens` por `dataHora
 
 Publicação: `firebase deploy --only firestore:rules,firestore:indexes,storage`.
 
-## 11. Migração e seed
+## 12. Migração e seed
 
 - `utils/migrateToMultiTenant.ts` — copia da raiz para `fazendas/{id}/…` (preservando IDs) as coleções simples (`raca … parametros`, `dietas`, `roteiros`, `produtores`, `historicoMapaTrato`), `lotes` (+ `movimentacoes`, `leituras`) e `insumos` (+ `compras`, `saidas`, `conferencias`). Executar uma vez por fazenda.
 - `utils/seedTabelasAuxiliares.ts` — cria 12 tabelas auxiliares via batch, pulando as que já têm dados.

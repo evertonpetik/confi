@@ -39,6 +39,12 @@ const MODULOS_INFO: ModuloInfo[] = [
     description: "Controle de Combustivel",
     icon: "droplet",
   },
+  {
+    id: "iagri",
+    label: "iAgri",
+    description: "Lavoura e Estoque de Insumos",
+    icon: "package",
+  },
 ];
 
 export default function SelecaoModulo() {

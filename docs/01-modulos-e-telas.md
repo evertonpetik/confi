@@ -2,7 +2,7 @@
 
 [← Voltar ao índice](./README.md)
 
-## 1. Os três módulos
+## 1. Os quatro módulos
 
 A seleção de módulo (`src/app/selecao-modulo.tsx`) oferece ao usuário apenas os módulos presentes em `usuarios/{uid}.modulos` (admin vê todos). O drawer (`src/app/(app)/_layout.tsx`) monta o menu a partir do catálogo `src/constants/telas.ts` (`menuDoModulo`), filtrando pelas **telas permitidas** do perfil (`usuarios/{uid}.telas`); uma guarda de rota no mesmo layout redireciona para a primeira tela permitida quem tenta abrir uma rota não liberada.
 
@@ -11,6 +11,7 @@ A seleção de módulo (`src/app/selecao-modulo.tsx`) oferece ao usuário apenas
 | **iConfi** | home, produtores, lotes, leitura, insumos, dietas, roteiros, mapa-trato, tratador, estimativa-peso, analise-lote, resultado-lote, relatorio-historico | — |
 | **iFarm** | home-ifarm, animais, movimentacoes, sanidade, consulta-gta, pesagem-lista, processos | pesagem-leitura, pesagem-historico, pesagem-balanca, animal-detalhe, brincos, fechar-processo |
 | **Abastecimento** | home-abastecimento, tanques, veiculos, abastecimento, historico-combustivel | — |
+| **iAgri** | home-iagri, insumos-lavoura, movimentacoes-lavoura | — |
 | **Comuns** | configuracoes, signup (só admin) | — |
 
 Rodapé do drawer: *Trocar Módulo*, *Trocar Fazenda*, *Sair*. O drawer é fixo (280 px) em desktop (≥ 1024 px) e deslizante em telas menores (`DrawerContext` + `Animated`).
@@ -24,10 +25,10 @@ Formulário e-mail/senha via Firebase Auth (`authService.signIn`). Após autenti
 Lista as fazendas permitidas (ordenadas por nome). Admin pode criar uma nova fazenda inline (`addRawDocument(["fazendas"])`). Ao selecionar, chama `setCurrentFazendaId`, que passa a prefixar todas as consultas.
 
 ### `selecao-modulo.tsx`
-Cards iConfi / iFarm / Abastecimento. Com um único módulo disponível, seleciona automaticamente após 300 ms. Sem módulos, exibe aviso para contatar o administrador.
+Cards iConfi / iFarm / Abastecimento / iAgri. Com um único módulo disponível, seleciona automaticamente após 300 ms. Sem módulos, exibe aviso para contatar o administrador.
 
 ### `(app)/_layout.tsx`
-Na primeira abertura de cada fazenda executa `prefetchAllData` (21 coleções + subcoleções de lotes e insumos) para popular o cache offline e grava `@lastSync:{fazendaId}`. Envolve as telas em `WeighingProvider` e `DrawerProvider`.
+Na primeira abertura de cada fazenda executa `prefetchAllData` (23 coleções + subcoleções de lotes e insumos) para popular o cache offline e grava `@lastSync:{fazendaId}`. Envolve as telas em `WeighingProvider` e `DrawerProvider`.
 
 ## 3. Contextos React
 
@@ -200,23 +201,43 @@ Lista de abastecimentos com filtros por veículo/tanque/período (`Abastecimento
 
 ---
 
-## 7. Telas comuns
+## 7. Módulo iAgri — Lavoura
 
-### 7.1 `configuracoes.tsx`
+Primeiro bloco do controle das operações da lavoura: o **estoque de insumos**. As três telas compartilham o hook `useEstoqueLavoura` (duas leituras: `insumosLavoura` e `movimentacoesLavoura`; recarrega ao ganhar foco) e os cálculos puros de `utils/estoqueLavoura.ts` (§19 de [02-calculos.md](./02-calculos.md)). O estoque **nunca é gravado**: é sempre a soma das movimentações.
+
+### 7.1 `home-iagri.tsx` — Estoque
+Responde "o que eu tenho e quanto": lista de todos os produtos (`InsumoLavouraCard`) com a foto da embalagem, a situação (em estoque / estoque baixo / sem estoque / negativo) e a quantidade em destaque. Os quatro indicadores do topo (Produtos, Com estoque, Estoque baixo, Sem estoque) também são o filtro de situação; há busca por nome, fabricante ou princípio ativo (sem diferenciar acentos) e chips de categoria. Mostra o valor total em estoque (pelo custo médio) e alerta produtos com saldo negativo. Atalhos **Entrada / Aplicação / Saída** abrem o `LancamentoLavouraModal` na própria tela; tocar na miniatura amplia a foto (`FotoEmbalagemModal`) e tocar no card abre os lançamentos do produto.
+
+### 7.2 `insumos-lavoura.tsx` — Insumos
+CRUD (`InsumoLavouraFormModal`): **foto da embalagem** (câmera ou galeria, reduzida a 1280 px antes do envio ao Storage), nome (único), categoria, unidade de controle (L, mL, kg, g, t, sc, un, dose), fabricante, princípio ativo, estoque mínimo e observação. A unidade trava depois do primeiro lançamento. O cadastro é gravado antes da foto: se o upload falhar (sem internet), o insumo fica salvo e a tela avisa. Excluir o insumo apaga em cascata os lançamentos e a foto.
+
+### 7.3 `movimentacoes-lavoura.tsx` — Lançamentos
+Extrato de entradas, aplicações e saídas (mais recentes primeiro, 30 por vez), com filtro por produto e por tipo, quantidade com sinal, **estoque após** cada lançamento e edição/exclusão. Com um produto selecionado mostra o card dele com custo médio, valor em estoque, total aplicado e última aplicação. O `LancamentoLavouraModal` muda conforme o tipo:
+- **Entrada**: origem (Compra, Saldo inicial, Sobra de aplicação…), fornecedor, nota fiscal e valor unitário (alimenta o custo médio).
+- **Aplicação**: talhão (obrigatório), cultura e área — com a área informada mostra a dose por hectare.
+- **Saída**: motivo obrigatório (perda, vencimento, devolução, transferência, venda, ajuste…).
+
+Um lançamento novo aceita **vários produtos** (a mesma nota ou a mesma calda), gravados como um documento por produto com o mesmo `lancamentoId`. Talhão, cultura e fornecedor já usados aparecem como sugestões. Baixa maior que o saldo pede confirmação e é permitida — o produto fica com estoque negativo, sinalizado em vermelho.
+
+---
+
+## 8. Telas comuns
+
+### 8.1 `configuracoes.tsx`
 - **Base do CMS da leitura**: `realizado` (padrão) ou `previsto` — gravado em `config/app` da fazenda.
 - **Tabelas auxiliares** com CRUD genérico (`TabelaAuxiliarFormModal`): Piquetes, Vagão, Nota de Leitura, Parâmetros (`tempoMS`, `custo_operacional`, `perdas_cocho`), Configurações IA (`ANTHROPIC_API_KEY`). As demais tabelas (raça, categoria, GEC…) são populadas pelo **seed** (`seedTabelasAuxiliares`, ignora coleções já preenchidas).
 - **Migração multi-tenant** (`migrateToMultiTenant`): copia coleções legadas da raiz para `fazendas/{id}/…` preservando IDs.
 - Sincronização offline manual.
 
-A identidade visual (cor e logo) saiu desta tela: é configurada **por fazenda** pelo admin em *Usuários* (§7.2).
+A identidade visual (cor e logo) saiu desta tela: é configurada **por fazenda** pelo admin em *Usuários* (§8.2).
 
-### 7.2 `signup.tsx` — Usuários (admin)
+### 8.2 `signup.tsx` — Usuários (admin)
 - **Fazendas**: criar/excluir e, pelo ícone de gota em cada fazenda, editar a **identidade visual** (`components/IdentidadeVisual.tsx`): cor primária (paleta) e logo (upload para `fazendas/{id}/config/logo.png`), gravadas nos campos `primaryColor`/`logoUrl` do documento `fazendas/{id}`. Cada fazenda tem seu tema — ex.: patrocinadas pela Sol (laranja + logo Sol), vinculadas à Beeftec (vermelho + logo Beeftec), independentes com cor/logo próprias — e todo usuário que acessar a fazenda, em qualquer aparelho, vê esse tema no menu, nas telas e no card da seleção de fazenda. `ThemeContext` aplica o tema da fazenda selecionada (cache local por fazenda em AsyncStorage; `fazendas/{id}/config/app` é lido só como reserva legada); sem fazenda selecionada (login) usa a cor padrão.
 - Cria usuários no Firebase Auth via app secundário (não desloga o admin) e grava `usuarios/{uid}` com nome, e-mail, tipo (cliente, gestor, tratador, admin), fazendas[], módulos[] e **telas permitidas**: "Todas dos módulos" (grava `telas: null`) ou "Selecionar telas" com checkboxes agrupados por módulo (+ Configurações). Edita/exclui usuários.
 
 ---
 
-## 8. Componentes relevantes
+## 9. Componentes relevantes
 
 | Componente | Papel |
 | --- | --- |
@@ -230,6 +251,8 @@ A identidade visual (cor e logo) saiu desta tela: é configurada **por fazenda**
 | `TarjaProprietario` | Faixa "terceiro/boitel" nos cards de animal |
 | `AgendarEmbarqueModal`, `TransferenciaLoteModal`, `FaturamentoModal` | Operações de lote |
 | `QRCodeModal` | QR do veículo (`react-native-qrcode-svg`) |
+| `InsumoLavouraCard` / `FotoEmbalagemModal` | Card do insumo da lavoura (miniatura da embalagem, selo de situação, saldo em destaque; exporta `APARENCIA_SITUACAO`) e a foto em tela cheia |
+| `InsumoLavouraFormModal`, `LancamentoLavouraModal`, `BotoesLancamentoLavoura` | Cadastro do insumo com foto; formulário de entrada/aplicação/saída com vários produtos; atalhos de lançamento (exporta `APARENCIA_TIPO_MOVIMENTACAO`) |
 | `DatePickerInput(.web)` | Date picker nativo/web |
 | `LoadingIndicator` + hook `useProgresso` | Todo indicador de carregamento do app (listas, telas cheias, botões, selects, sincronização offline). Mostra spinner + percentual (0–100 %) calculado por **etapas concluídas**: cada `await` de consulta/serviço conta 1 etapa (`rastrear`/`todas`), sub-consultas por lote/insumo são acrescentadas ao serem descobertas (`adicionarEtapas`) e `concluir()` no `finally` fecha em 100 %. Entre etapas o número anda suavemente até o teto da etapa atual, sem passar da próxima. `fetchMapaTratoData`, `buscarRelatorioHistoricoLotes` e `prefetchAllData` aceitam o rastreador como parâmetro opcional. As telas de seleção de fazenda e de módulo contam como etapas o perfil carregado, a lista pronta e a auto-seleção (`definir`). Na escolha de cor da fazenda o círculo só comporta o spinner, então o percentual ocupa o lugar do nome da cor (`semSpinner`). O único spinner sem percentual é o da espera pela leitura BLE de chip/peso em `pesagem-leitura.tsx`, que depende de uma ação física e não tem etapas mensuráveis |
 | `Select`, `MultiSelect`, `Input`, `Button`, `ConfirmDialog`, `DrawerToggleButton`, `drawe-scene-wrapper` | UI base (`Select` aceita `loading` + `progresso`) |

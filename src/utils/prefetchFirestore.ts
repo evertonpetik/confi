@@ -34,6 +34,8 @@ const TOP_LEVEL_COLLECTIONS = [
   "tanques",
   "veiculos",
   "abastecimentos",
+  "insumosLavoura",
+  "movimentacoesLavoura",
 ];
 
 export async function prefetchAllData(onProgress?: ProgressCallback): Promise<void> {

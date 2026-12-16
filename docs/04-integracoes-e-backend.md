@@ -180,4 +180,4 @@ Orquestra sessão (`SessaoPesagem`), timeouts, estabilização (`status === "est
 - Web: `npx expo export --platform web` → Vercel.
 
 ## 13. Qualidade e verificação
-`npm run verificar` executa os cinco scripts de `scripts/` (SISBOV, GTA, PDF, planilha, MS) e `tsc --noEmit`. Os módulos verificados são puros, sem React Native, justamente para rodar em Node.
+`npm run verificar` executa os scripts de `scripts/` (SISBOV, GTA, PDF, planilha, MS, GMD, insumos, lotes, resultado do lote, estoque da lavoura) e `tsc --noEmit`. Os módulos verificados são puros, sem React Native, justamente para rodar em Node.

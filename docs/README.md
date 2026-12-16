@@ -1,14 +1,14 @@
 # Confi — Documentação Técnica Completa
 
-> Sistema de gestão pecuária multi-fazenda (confinamento, rastreabilidade SISBOV e controle de combustível).
+> Sistema de gestão pecuária multi-fazenda (confinamento, rastreabilidade SISBOV, controle de combustível e estoque de insumos da lavoura).
 > Gerada a partir da análise do código-fonte em 02/11/2026.
 
 ## Índice dos documentos
 
 | Arquivo | Conteúdo |
 | --- | --- |
-| [01-modulos-e-telas.md](./01-modulos-e-telas.md) | Os três módulos (iConfi, iFarm, Abastecimento), fluxo de entrada, navegação, descrição funcional de todas as 32 telas, contextos React e componentes |
-| [02-calculos.md](./02-calculos.md) | Todas as fórmulas do sistema extraídas do código: NRC/GMD, CMS, mapa de trato, matéria seca, custos, SISBOV, faixas etárias, combustível, pesagem, IA |
+| [01-modulos-e-telas.md](./01-modulos-e-telas.md) | Os quatro módulos (iConfi, iFarm, Abastecimento, iAgri), fluxo de entrada, navegação, descrição funcional de todas as 35 telas, contextos React e componentes |
+| [02-calculos.md](./02-calculos.md) | Todas as fórmulas do sistema extraídas do código: NRC/GMD, CMS, mapa de trato, matéria seca, custos, SISBOV, faixas etárias, combustível, pesagem, IA, estoque da lavoura |
 | [03-banco-de-dados.md](./03-banco-de-dados.md) | Modelo multi-tenant do Firestore, árvore de coleções, schema de cada documento, regras de segurança, índices e Storage |
 | [04-integracoes-e-backend.md](./04-integracoes-e-backend.md) | API serverless (Vercel), Cloud Functions, copiloto WhatsApp + Claude, Bluetooth (balança/RFID), importação de GTA, SISBOV, Sintegra, OCR, TFLite, exportações, variáveis de ambiente, scripts de verificação |
 | [setup-whatsapp.md](./setup-whatsapp.md) | Guia de configuração do copiloto WhatsApp (Meta, Vercel, variáveis de ambiente, troubleshooting) |
@@ -18,13 +18,14 @@
 
 ## 1. Visão geral
 
-O **Confi** é um aplicativo React Native/Expo (Android, iOS e Web) que atende três frentes de uma propriedade pecuária, cada uma como um módulo com menu próprio:
+O **Confi** é um aplicativo React Native/Expo (Android, iOS e Web) que atende quatro frentes de uma propriedade rural, cada uma como um módulo com menu próprio:
 
 | Módulo | Identificador | Propósito |
 | --- | --- | --- |
 | **iConfi** | `iconfi` | Gestão de confinamento: lotes, dietas, insumos, leitura de cocho, mapa de trato (carga/descarga), cálculo de GMD pelo modelo NRC, custos, análise de lote, estimativa de peso por IA |
 | **iFarm** | `ifarm` | Rebanho e rastreabilidade SISBOV: pedidos de brinco, importação de GTA, processos de mangueiro (entrada com pesagem via Bluetooth), histórico de eventos por animal (append-only), protocolos sanitários, fechamento para a certificadora |
 | **Abastecimento** | `abastecimento` | Controle de combustível: tanques, veículos/máquinas com QR Code, registro de abastecimento com fotos + OCR, consumo (km/L ou L/h) e histórico |
+| **iAgri** | `iagri` | Operações da lavoura — por enquanto o estoque de insumos: cadastro com foto da embalagem, entradas, aplicações por talhão e outras saídas, posição de estoque por produto com alerta de estoque mínimo |
 
 Complementam o sistema um **copiloto por WhatsApp** (Claude + ferramentas que leem/gravam no Firestore), um **cron diário de alertas**, e integrações com **MAPA (consulta de GTA)**, **SEFAZ-MS (Sintegra)**, **Anthropic**, **Groq (Whisper)** e dispositivos **BLE** (balança e leitor RFID).
 
@@ -152,6 +153,7 @@ No WhatsApp existem ainda os papéis `produtor` e `tratador`, atribuídos quando
 | `verificar:ms` | Conferência de matéria seca (bagaço de cana: tara 1306 g, 1605 g → 58,2 %) |
 | `verificar:gmd` | GMD pelo consumo contra os valores da planilha de controle (Lote 1, quatro dias) |
 | `verificar:resultado-lote` | Resultado do lote contra a aba "Pesagens" da planilha de controle (Lote 2 coluna a coluna), unidades do histórico e rateio do custo |
+| `verificar:estoque-lavoura` | Estoque de insumos da lavoura (iAgri): saldo, custo médio móvel, extrato, situação, filtros e validação dos lançamentos |
 
 ## 8. Glossário
 

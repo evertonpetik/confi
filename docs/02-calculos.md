@@ -4,7 +4,7 @@
 
 Todas as fórmulas abaixo foram extraídas do código. Convenções: pesos em **kg** (exceto conferência de MS, em gramas), percentuais de **0 a 100**, datas civis no formato `yyyy-mm-dd`, dias = `floor((hoje − data) / 86 400 000 ms)`.
 
-Os módulos puros (sem React Native) estão em `src/utils/loteCalcCore.ts`, `gmdCalc.ts`, `materiaSecaCalc.ts`, `insumoAutonomia.ts`, `piqueteOrdenacao.ts`, `resultadoLote.ts` e em `src/services/sisbov.ts`, `faixasProcesso.ts`, `eventoUtils.ts`, `protocoloUtils.ts`, `embarque.ts`, `gtaParser.ts` — por isso podem ser verificados pelos scripts `npm run verificar:*`.
+Os módulos puros (sem React Native) estão em `src/utils/loteCalcCore.ts`, `gmdCalc.ts`, `materiaSecaCalc.ts`, `insumoAutonomia.ts`, `piqueteOrdenacao.ts`, `resultadoLote.ts`, `estoqueLavoura.ts` e em `src/services/sisbov.ts`, `faixasProcesso.ts`, `eventoUtils.ts`, `protocoloUtils.ts`, `embarque.ts`, `gtaParser.ts` — por isso podem ser verificados pelos scripts `npm run verificar:*`.
 
 ---
 
@@ -698,3 +698,45 @@ margemMes         (AI) = margem × 30,5 / diasCocho
 
 ### 18.6 Consolidação (`consolidarResultados`)
 Vários lotes como se fossem um: pesos, dias de cocho e arrobas ponderados pelos **abatidos**; consumo e GMD pelo consumo, pelas **diárias**; GMD, conversão e custos saem dos **totais** (não da média dos indicadores de cada lote). Lote sem o indicador (zero) fica fora da média. O lucro por cabeça considera só os lotes com valor da arroba (`lotesComPreco`), e `fracaoCarcacaInformada` é ponderada pelos abatidos.
+
+---
+
+## 19. Estoque de insumos da lavoura (`utils/estoqueLavoura.ts`)
+
+Módulo iAgri. Verificado por `scripts/verificar-estoque-lavoura.ts` (`npm run verificar:estoque-lavoura`). As quantidades das movimentações são sempre **positivas**, na unidade do insumo; o sinal vem do tipo (`sinalDaMovimentacao`: entrada = +1, aplicação e saída = −1).
+
+### 19.1 Posição de estoque (`calcularPosicoes`)
+```
+saldo    = Σ entradas − Σ aplicações − Σ saídas        (arredondado a 6 casas)
+aplicado = Σ aplicações          saidas = Σ saídas     entradas = Σ entradas
+```
+As movimentações são percorridas em ordem cronológica (`ordenarMovimentacoes`): data, depois entrada antes das baixas no mesmo dia (mesma convenção do estoque do iConfi), depois ordem de lançamento (`criadoEm`, `id`).
+
+### 19.2 Custo médio ponderado móvel
+```
+entrada com valor:  custoMedio = (saldoAntes × custoMedio + quantidade × valorUnitario) / (saldoAntes + quantidade)
+                    se saldoAntes ≤ 0 ou ainda não há custo → custoMedio = valorUnitario
+entrada sem valor:  não altera o custo (entra pelo custo vigente)
+baixas:             não alteram o custo
+valorEstoque      = saldo × custoMedio      (0 se saldo ≤ 0; null se há saldo e nenhuma entrada teve valor)
+```
+O resumo da tela soma `valorEstoque` e conta à parte os produtos com saldo e sem custo (`semCusto`).
+
+### 19.3 Extrato (`montarExtrato`)
+Mesma ordenação, acumulando o saldo **por insumo**; o último saldo de cada produto é o `saldo` de `calcularPosicoes`. A tela inverte a lista (mais recentes primeiro) e filtra depois, para o "estoque após" não depender do filtro.
+
+### 19.4 Situação (`situacaoEstoque`)
+```
+saldo < 0                          → negativo
+saldo = 0                          → zerado
+estoqueMinimo > 0 e saldo ≤ mínimo → baixo
+caso contrário                     → ok
+```
+`resumirEstoque` conta produtos, com estoque (saldo > 0), baixos, zerados e negativos. O filtro "Sem estoque" da tela reúne zerados e negativos.
+
+### 19.5 Baixas e dose
+```
+falta          = quantidade − (saldoAtual + quantidadeJaLancada)     (faltaEmEstoque; > 0 pede confirmação)
+dosePorHectare = quantidade / areaHa                                 (null sem área)
+```
+`quantidadeJaLancada` é a quantidade original da movimentação em edição, devolvida ao saldo antes de comparar. `validarLancamento` exige data, ao menos um produto com quantidade > 0, sem produto repetido, talhão na aplicação e motivo na saída; valor unitário e área, quando digitados, precisam ser maiores que zero. `parseNumero` aceita o formato brasileiro (`1.234,5` → 1234,5).

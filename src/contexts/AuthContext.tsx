@@ -21,9 +21,9 @@ import {
   useState,
 } from "react";
 
-export type ModuloId = "iconfi" | "ifarm" | "abastecimento";
+export type ModuloId = "iconfi" | "ifarm" | "abastecimento" | "iagri";
 
-export const ALL_MODULOS: ModuloId[] = ["iconfi", "ifarm", "abastecimento"];
+export const ALL_MODULOS: ModuloId[] = ["iconfi", "ifarm", "abastecimento", "iagri"];
 
 export type TipoUsuario = "admin" | "gestor" | "cliente" | "tratador";
 

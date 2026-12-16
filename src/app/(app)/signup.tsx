@@ -629,6 +629,7 @@ export default function Signup() {
                       iconfi: "iConfi - Confinamento",
                       ifarm: "iFarm - Rebanho e Rastreabilidade",
                       abastecimento: "Abastecimento - Combustivel",
+                      iagri: "iAgri - Lavoura e Estoque de Insumos",
                     };
                     return (
                       <TouchableOpacity
