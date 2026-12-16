@@ -40,6 +40,7 @@ export const TELAS: TelaDef[] = [
   { route: "tratador", label: "Tratador", modulo: "iconfi", icon: "play-circle" },
   { route: "estimativa-peso", label: "Estimativa Peso", modulo: "iconfi", icon: "camera" },
   { route: "analise-lote", label: "Analise Lote", modulo: "iconfi", icon: "bar-chart-2" },
+  { route: "resultado-lote", label: "Resultado Lote", modulo: "iconfi", icon: "award" },
   { route: "relatorio-historico", label: "Relatório Histórico", modulo: "iconfi", icon: "clock" },
 
   // ── iFarm ──

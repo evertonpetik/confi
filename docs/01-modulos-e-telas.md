@@ -8,7 +8,7 @@ A seleção de módulo (`src/app/selecao-modulo.tsx`) oferece ao usuário apenas
 
 | Módulo | Rotas do menu | Rotas internas (sem item de menu) |
 | --- | --- | --- |
-| **iConfi** | home, produtores, lotes, leitura, insumos, dietas, roteiros, mapa-trato, tratador, estimativa-peso, analise-lote, relatorio-historico | — |
+| **iConfi** | home, produtores, lotes, leitura, insumos, dietas, roteiros, mapa-trato, tratador, estimativa-peso, analise-lote, resultado-lote, relatorio-historico | — |
 | **iFarm** | home-ifarm, animais, movimentacoes, sanidade, consulta-gta, pesagem-lista, processos | pesagem-leitura, pesagem-historico, pesagem-balanca, animal-detalhe, brincos, fechar-processo |
 | **Abastecimento** | home-abastecimento, tanques, veiculos, abastecimento, historico-combustivel | — |
 | **Comuns** | configuracoes, signup (só admin) | — |
@@ -114,6 +114,14 @@ Seleciona um lote e consolida `historicoMapaTrato`, `leituras`, `parametros` (cu
 
 ### 4.12 `relatorio-historico.tsx`
 Tabela dia × lote (`services/relatorioHistoricoLotes.ts`): quantidade, dieta, CMS %PV, GMD calculado, consumo MS/cab, consumo previsto e realizado de MO/cab, faturamento (custo do dia), evolução de peso acumulada. Filtros por lote e por data (um dia). Exporta **.xlsx** do que está filtrado, no layout da planilha de controle ("Lote N", data `d-mmm`, CMS em %, faturamento em R$, filtro no cabeçalho); data, % e R$ são formato de célula — os valores continuam numéricos para o Power BI.
+
+### 4.13 `resultado-lote.tsx`
+Fechamento dos lotes com embarque (saída **Venda** nas movimentações), no modelo da aba "Pesagens" da planilha de controle — uma linha por lote (`services/resultadoLote.ts` + `utils/resultadoLote.ts`, fórmulas em [02 §18](./02-calculos.md)). Lê `lotes` + `movimentacoes`, `historicoMapaTrato` e `parametros` (`custo_operacional`, `perdas_cocho`).
+- **Filtros**: lote, produtor, categoria e raça (seleção múltipla), situação (*Encerrado* / *Parcial* — lote que ainda tem animais) e período do embarque (data final de/até).
+- **Parâmetros** (painel recolhível, não são gravados): rendimento de carcaça na entrada e no abate (machos / fêmeas) e preço de venda da arroba. O embarque não registra peso de carcaça nem preço: os indicadores de carcaça são **estimados** pelos rendimentos, e receita, lucro e margem só aparecem com o preço informado.
+- **Cartões**: consolidado do que está filtrado — animais abatidos, GMD real × GMD pelo consumo, consumo de MS, conversão alimentar, custo da diária e custo da arroba produzida.
+- **Tabela** ordenável por qualquer coluna; tocar em um lote abre o detalhe com todos os indicadores (animais, período e peso, consumo e eficiência, custos, carcaça, financeiro e a lista de embarques).
+- **Exportar Excel**: .xlsx do que está filtrado, com todos os indicadores (valores numéricos, filtro no cabeçalho).
 
 ---
 

@@ -4,7 +4,7 @@
 
 Todas as fórmulas abaixo foram extraídas do código. Convenções: pesos em **kg** (exceto conferência de MS, em gramas), percentuais de **0 a 100**, datas civis no formato `yyyy-mm-dd`, dias = `floor((hoje − data) / 86 400 000 ms)`.
 
-Os módulos puros (sem React Native) estão em `src/utils/loteCalcCore.ts`, `gmdCalc.ts`, `materiaSecaCalc.ts`, `insumoAutonomia.ts`, `piqueteOrdenacao.ts` e em `src/services/sisbov.ts`, `faixasProcesso.ts`, `eventoUtils.ts`, `protocoloUtils.ts`, `embarque.ts`, `gtaParser.ts` — por isso podem ser verificados pelos scripts `npm run verificar:*`.
+Os módulos puros (sem React Native) estão em `src/utils/loteCalcCore.ts`, `gmdCalc.ts`, `materiaSecaCalc.ts`, `insumoAutonomia.ts`, `piqueteOrdenacao.ts`, `resultadoLote.ts` e em `src/services/sisbov.ts`, `faixasProcesso.ts`, `eventoUtils.ts`, `protocoloUtils.ts`, `embarque.ts`, `gtaParser.ts` — por isso podem ser verificados pelos scripts `npm run verificar:*`.
 
 ---
 
@@ -617,3 +617,76 @@ totalLitros (histórico) = Σ litros do filtro
 
 - **CPF**: 11 dígitos, rejeita sequências repetidas; DV1 = pesos 10…2 mod 11; DV2 = pesos 11…2 mod 11.
 - **CNPJ**: 14 dígitos, rejeita repetidos; pesos `[5,4,3,2,9,8,7,6,5,4,3,2]` e `[6,5,4,3,2,9,8,7,6,5,4,3,2]`.
+
+---
+
+## 18. Resultado do lote (`utils/resultadoLote.ts`)
+
+Fechamento de um lote com embarque, no modelo da aba "Pesagens" da planilha de controle (letras entre parênteses = colunas da aba). Verificado por `scripts/verificar-resultado-lote.ts` (`npm run verificar:resultado-lote`), que reproduz o Lote 2 da planilha. Aqui os percentuais são **frações** (0,02 = 2 %).
+
+O **embarque** é a saída `Venda`; lote sem entrada ou sem `Venda` não tem resultado.
+
+### 18.1 Período, peso e ganho
+```
+dataInicial (E) = média das datas de entrada, ponderada pela quantidade
+dataFinal   (G) = média das datas de embarque, ponderada pela quantidade
+pesoEntrada (F) = média ponderada do peso das entradas ;  pesoSaida (H) = idem, dos embarques
+diasCocho   (L) = dataFinal − dataInicial
+gmd         (J) = (pesoSaida − pesoEntrada) / diasCocho                  ← GMD real
+diarias     (M) = Σ (últimoDia − data) × (+quantidade na entrada, −quantidade na saída)
+                  últimoDia = maior entre hoje e a última movimentação (lote com saldo conta até hoje)
+mortalidade     = mortes / animais entrados
+```
+
+### 18.2 Dias de trato (`montarDiasPorLote`)
+`historicoMapaTrato.msPorLote` tem duas unidades:
+- dias gravados pelo app: `totalMS`, `totalMO` e `previsto` são do **lote inteiro** → divididos pelos animais do dia (`calcQtdNaData`);
+- dias migrados da planilha (têm `cmsKgCabDia`): `totalMO` e `previsto` já estão **por cabeça**, e o consumo de MS por cabeça é `cmsKgCabDia`.
+
+Lote em dois documentos do mesmo dia (piquete em dois roteiros): vale o de maior `totalMO`; os custos somam.
+
+Um dia entra nas médias de consumo (`consumoDoDiaVale`) se `cmsKgCab > 0`, se as saídas do dia não passam de 10 % dos animais do início do dia e se `cmsKgCab ≤ 4 %` do peso de saída. No dia do embarque o trato fica dividido pelos poucos animais que sobraram (a planilha marca 410 kg de MS por cabeça no dia do embarque do Lote 1) — o consumo desse dia é descartado, o **custo conta sempre**.
+
+### 18.3 Consumo e eficiência
+```
+cmsKgCab          (P)  = média simples do CMS por cabeça nos dias válidos
+cmsPctPV          (Q)  = cmsKgCab / ((pesoEntrada + pesoSaida) / 2)
+perdas            (R)  = parâmetro perdas_cocho / 100        (PERDAS_COCHO_PADRAO se não cadastrado)
+conversaoAlimentar(S)  = cmsKgCab × (1 − perdas) / gmd
+eficienciaAlimentar(V) = gmd / (cmsKgCab × (1 − perdas))
+gmdConsumo        (AM) = média do gmdReal nos dias válidos (dias sem ganho entram como zero)
+desvioGmd              = gmdConsumo − gmd
+realizadoPrevisto      = Σ MO realizada / Σ MO prevista      (dias com as duas)
+```
+
+### 18.4 Custos
+```
+custoAlimentar     (X)  = Σ custoPorLote do lote (todos os dias)
+custoOperacional   (Y)  = diarias × parâmetro custo_operacional
+custoDiaria        (Z)  = (custoAlimentar + custoOperacional) / diarias
+custoDiariaAlimento(AA) = custoAlimentar / diarias
+custoCab           (AC) = custoTotal × (1 − diariasDeOutros / diarias) / abatidos
+    diariasDeOutros = Σ quantidade × (data da saída − dataInicial)   (saídas que não são venda nem morte)
+                    + saldo × (últimoDia − dataInicial)
+custoKgGanho            = custoCab / (pesoSaida − pesoEntrada)
+custoKgMS               = Σ custo / Σ (cmsKgCab × cabeças)          (dias válidos com custo)
+```
+Com só vendas e mortes, `custoCab` é o da planilha (custo total ÷ abatidos). Com transferência, não adaptação ou saldo, quem não foi abatido leva a parte dele no custo — a planilha divide tudo pelos abatidos.
+
+### 18.5 Carcaça (estimada) e financeiro
+A saída `Venda` não guarda peso de carcaça nem preço: a carcaça é estimada pelos rendimentos informados na tela (padrão 50 % na entrada, 54 % no abate de machos e 51 % no de fêmeas — categorias com "novilha", "vaca" ou "fêmea").
+```
+pesoCarcaca       (I)  = pesoSaida × rendimentoSaida
+arrobasProduzidas (T)  = pesoCarcaca / 15 − pesoEntrada × rendimentoEntrada / 15
+conversaoMSArroba (U)  = diasCocho × cmsKgCab / arrobasProduzidas
+custoArrobaProduzida(AB) = custoCab / arrobasProduzidas
+ganhoCarcacaDia   (AR) = arrobasProduzidas × 15 / diasCocho
+rendimentoGanho        = arrobasProduzidas × 15 / (pesoSaida − pesoEntrada)
+receitaCab        (AF) = preço da @ × arrobasProduzidas
+lucroCab          (AJ) = (preço da @ − custoArrobaProduzida) × arrobasProduzidas
+margem            (AH) = lucroCab / (arrobas no abate × preço da @)
+margemMes         (AI) = margem × 30,5 / diasCocho
+```
+
+### 18.6 Consolidação (`consolidarResultados`)
+Vários lotes como se fossem um: pesos, dias de cocho e arrobas ponderados pelos **abatidos**; consumo e GMD pelo consumo, pelas **diárias**; GMD, conversão e custos saem dos **totais** (não da média dos indicadores de cada lote). Lote sem o indicador (zero) fica fora da média.

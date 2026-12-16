@@ -151,6 +151,7 @@ No WhatsApp existem ainda os papéis `produtor` e `tratador`, atribuídos quando
 | `verificar:planilha` | Integridade estrutural do ZIP/XLSX gerado à mão |
 | `verificar:ms` | Conferência de matéria seca (bagaço de cana: tara 1306 g, 1605 g → 58,2 %) |
 | `verificar:gmd` | GMD pelo consumo contra os valores da planilha de controle (Lote 1, quatro dias) |
+| `verificar:resultado-lote` | Resultado do lote contra a aba "Pesagens" da planilha de controle (Lote 2 coluna a coluna), unidades do histórico e rateio do custo |
 
 ## 8. Glossário
 
