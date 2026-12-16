@@ -20,6 +20,7 @@ import {
 import { getHojeStr } from "@/utils/loteCalcCore";
 import {
   consolidarResultados,
+  origemDoDado,
   RENDIMENTO_ENTRADA_PADRAO,
   RENDIMENTO_SAIDA_FEMEAS_PADRAO,
   RENDIMENTO_SAIDA_MACHOS_PADRAO,
@@ -97,6 +98,19 @@ function lerPreco(texto: string): number {
   return valor > 0 ? valor : 0;
 }
 
+/** De onde vem o peso de carcaça do lote: do embarque ou do rendimento dos parâmetros. */
+const ORIGEM_CARCACA = {
+  informado: { tabela: "Informada", grupo: "Carcaça (peso informado no embarque)", cartao: "carcaça informada" },
+  estimado: { tabela: "Estimada", grupo: "Carcaça (estimada pelo rendimento)", cartao: "carcaça estimada" },
+  parcial: { tabela: "Parte estimada", grupo: "Carcaça (parte informada, parte estimada)", cartao: "carcaça em parte estimada" },
+};
+
+const ORIGEM_PRECO = {
+  informado: "informado no embarque",
+  estimado: "dos parâmetros",
+  parcial: "informado em parte dos embarques",
+};
+
 const COLUMNS: Column[] = [
   { key: "numero", label: "Lote", width: 70, format: (r) => `${r.numero}` },
   { key: "produtor", label: "Produtor", width: 150, format: (r) => r.produtor || "-" },
@@ -121,6 +135,7 @@ const COLUMNS: Column[] = [
   { key: "custoKgGanho", label: "Custo por kg de ganho", width: 95, format: (r) => moeda(r.custoKgGanho) },
   { key: "arrobasProduzidas", label: "@ produzidas", width: 80, format: (r) => num(r.arrobasProduzidas, 2) },
   { key: "custoArrobaProduzida", label: "Custo da @ produzida", width: 95, format: (r) => moeda(r.custoArrobaProduzida) },
+  { key: "fracaoCarcacaInformada", label: "Carcaça", width: 100, format: (r) => ORIGEM_CARCACA[origemDoDado(r.fracaoCarcacaInformada)].tabela },
 ];
 
 const COLUNA_LUCRO: Column = {
@@ -274,7 +289,9 @@ export default function ResultadoLote() {
   const resumo = useMemo(() => consolidarResultados(visibleRows), [visibleRows]);
   const selecionado = visibleRows.find((r) => r.loteId === selecionadoId) ?? null;
 
-  const columns = useMemo(() => (preco > 0 ? [...COLUMNS, COLUNA_LUCRO] : COLUMNS), [preco]);
+  // Financeiro aparece se algum lote tem valor da arroba: do embarque ou dos parâmetros
+  const temFinanceiro = visibleRows.some((r) => r.precoArroba > 0);
+  const columns = useMemo(() => (temFinanceiro ? [...COLUMNS, COLUNA_LUCRO] : COLUMNS), [temFinanceiro]);
   const tableWidth = columns.reduce((acc, c) => acc + c.width, 0);
 
   function handleSortPress(key: ColumnKey) {
@@ -291,7 +308,7 @@ export default function ResultadoLote() {
     setExportando(true);
     progressoExportar.iniciar(1);
     try {
-      const bytes = gerarXlsxResultadoLotes(visibleRows, preco > 0);
+      const bytes = gerarXlsxResultadoLotes(visibleRows, temFinanceiro);
       await progressoExportar.rastrear(
         salvarArquivo(
           "resultado-lote.xlsx",
@@ -436,8 +453,8 @@ export default function ResultadoLote() {
             { rotulo: "Custo por kg de ganho", valor: moeda(r.custoKgGanho) },
             { rotulo: "Custo do kg de MS", valor: moeda(r.custoKgMS) },
           ])}
-          {renderGrupo("Carcaça (estimada pelo rendimento)", [
-            { rotulo: "Rendimento na entrada", valor: pct(r.rendimentoEntrada, 1) },
+          {renderGrupo(ORIGEM_CARCACA[origemDoDado(r.fracaoCarcacaInformada)].grupo, [
+            { rotulo: "Rendimento na entrada (estimado)", valor: pct(r.rendimentoEntrada, 1) },
             { rotulo: "Rendimento no abate", valor: pct(r.rendimentoSaida, 1) },
             { rotulo: "Peso de carcaça", valor: `${num(r.pesoCarcaca, 1)} kg` },
             { rotulo: "Arrobas na entrada", valor: `${num(r.arrobasEntrada, 2)} @` },
@@ -448,8 +465,10 @@ export default function ResultadoLote() {
             { rotulo: "Conversão em carcaça", valor: `${num(r.conversaoMSArroba, 1)} kg MS/@` },
             { rotulo: "Custo da arroba produzida", valor: moeda(r.custoArrobaProduzida) },
           ])}
-          {preco > 0 &&
-            renderGrupo(`Financeiro (arroba a ${moeda(preco)})`, [
+          {r.precoArroba > 0 &&
+            renderGrupo(`Financeiro (valor da arroba ${ORIGEM_PRECO[origemDoDado(r.fracaoPrecoInformado)]})`, [
+              { rotulo: "Valor da arroba", valor: moeda(r.precoArroba) },
+              { rotulo: "Valor de venda por cabeça", valor: moeda(r.valorVendaCab) },
               { rotulo: "Receita do ganho por cabeça", valor: moeda(r.receitaCab) },
               { rotulo: "Lucro por cabeça", valor: moeda(r.lucroCab), cor: corDoSinal(r.lucroCab) },
               { rotulo: "Margem", valor: pct(r.margem, 1), cor: corDoSinal(r.margem) },
@@ -457,10 +476,24 @@ export default function ResultadoLote() {
             ])}
           {renderGrupo(
             "Embarques",
-            r.embarques.map((e, idx) => ({
-              rotulo: `${idx + 1}. ${formatDataBr(e.data)}`,
-              valor: `${e.quantidade} cab · ${num(e.pesoMedio, 1)} kg`,
-            }))
+            r.embarques.flatMap((e, idx) => [
+              {
+                rotulo: `${idx + 1}. ${formatDataBr(e.data)}`,
+                valor: `${e.quantidade} cab · ${num(e.pesoMedio, 1)} kg`,
+              },
+              {
+                rotulo: `${idx + 1}. Carcaça${e.carcacaInformada ? "" : " (estimada)"}`,
+                valor: `${num(e.pesoCarcaca, 1)} kg · ${pct(e.pesoCarcaca / e.pesoMedio, 1)}`,
+              },
+              ...(e.valorArroba > 0
+                ? [
+                    {
+                      rotulo: `${idx + 1}. Valor da arroba${e.valorInformado ? "" : " (parâmetro)"}`,
+                      valor: moeda(e.valorArroba),
+                    },
+                  ]
+                : []),
+            ])
           )}
         </View>
       </View>
@@ -589,8 +622,9 @@ export default function ResultadoLote() {
               </View>
             </View>
             <Text style={styles.parametrosNota}>
-              O embarque não registra peso de carcaça: os indicadores de carcaça são estimados por esses
-              rendimentos. Com o preço da arroba, a página calcula também receita, lucro e margem.
+              Valem para o embarque lançado sem peso de carcaça ou sem valor da arroba: a carcaça é estimada
+              por esses rendimentos, e o preço entra no cálculo de receita, lucro e margem. O embarque com
+              esses dados informados na saída de Venda usa os valores reais.
             </Text>
             <Text style={styles.parametrosNota}>
               Do cadastro de parâmetros: custo operacional de {moeda(dados?.custoOperacional ?? 0)} por
@@ -635,12 +669,17 @@ export default function ResultadoLote() {
                 { rotulo: "Por cabeça", valor: moeda(resumo.custoCab) },
                 { rotulo: "Por kg de ganho", valor: moeda(resumo.custoKgGanho) },
               ])}
-              {renderCartao("Custo da @ produzida", moeda(resumo.custoArrobaProduzida), "carcaça estimada", [
-                { rotulo: "@ por cabeça", valor: num(resumo.arrobasProduzidas, 2) },
-                ...(preco > 0
-                  ? [{ rotulo: "Lucro por cabeça", valor: moeda(resumo.lucroCab), cor: corDoSinal(resumo.lucroCab) }]
-                  : [{ rotulo: "Carcaça kg/dia", valor: num(resumo.ganhoCarcacaDia, 3) }]),
-              ])}
+              {renderCartao(
+                "Custo da @ produzida",
+                moeda(resumo.custoArrobaProduzida),
+                ORIGEM_CARCACA[origemDoDado(resumo.fracaoCarcacaInformada)].cartao,
+                [
+                  { rotulo: "@ por cabeça", valor: num(resumo.arrobasProduzidas, 2) },
+                  ...(resumo.lotesComPreco > 0
+                    ? [{ rotulo: "Lucro por cabeça", valor: moeda(resumo.lucroCab), cor: corDoSinal(resumo.lucroCab) }]
+                    : [{ rotulo: "Carcaça kg/dia", valor: num(resumo.ganhoCarcacaDia, 3) }]),
+                ]
+              )}
             </View>
 
             <Text style={styles.dica}>Toque em um lote para ver todos os indicadores.</Text>

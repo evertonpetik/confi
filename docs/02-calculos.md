@@ -673,20 +673,28 @@ custoKgMS               = Σ custo / Σ (cmsKgCab × cabeças)          (dias v�
 ```
 Com só vendas e mortes, `custoCab` é o da planilha (custo total ÷ abatidos). Com transferência, não adaptação ou saldo, quem não foi abatido leva a parte dele no custo — a planilha divide tudo pelos abatidos.
 
-### 18.5 Carcaça (estimada) e financeiro
-A saída `Venda` não guarda peso de carcaça nem preço: a carcaça é estimada pelos rendimentos informados na tela (padrão 50 % na entrada, 54 % no abate de machos e 51 % no de fêmeas — categorias com "novilha", "vaca" ou "fêmea").
+### 18.5 Carcaça e financeiro
+A saída `Venda` pode trazer o peso de carcaça (`pesoCarcaca`, kg/cab) e o valor da arroba (`valorArroba`) do embarque — ambos opcionais. Vale o informado; o embarque sem o dado usa a estimativa dos parâmetros da tela: rendimento de abate (padrão 54 % machos e 51 % fêmeas — categorias com "novilha", "vaca" ou "fêmea") e preço da arroba (0 = sem preço). A carcaça de **entrada** é sempre estimada (padrão 50 %).
 ```
-pesoCarcaca       (I)  = pesoSaida × rendimentoSaida
+por embarque:
+  carcaça = pesoCarcaca informado (> 0)  senão  pesoMedio × rendimento estimado
+  preço   = valorArroba informado (> 0)  senão  preço dos parâmetros
+
+pesoCarcaca       (I)  = Σ (carcaça × quantidade) / abatidos
+rendimentoSaida   (O)  = pesoCarcaca / pesoSaida
+precoArroba       (AE) = Σ (preço × carcaça × quantidade) / Σ (carcaça × quantidade)   (embarques com preço)
 arrobasProduzidas (T)  = pesoCarcaca / 15 − pesoEntrada × rendimentoEntrada / 15
 conversaoMSArroba (U)  = diasCocho × cmsKgCab / arrobasProduzidas
 custoArrobaProduzida(AB) = custoCab / arrobasProduzidas
 ganhoCarcacaDia   (AR) = arrobasProduzidas × 15 / diasCocho
 rendimentoGanho        = arrobasProduzidas × 15 / (pesoSaida − pesoEntrada)
-receitaCab        (AF) = preço da @ × arrobasProduzidas
-lucroCab          (AJ) = (preço da @ − custoArrobaProduzida) × arrobasProduzidas
-margem            (AH) = lucroCab / (arrobas no abate × preço da @)
+valorVendaCab          = precoArroba × pesoCarcaca / 15
+receitaCab        (AF) = precoArroba × arrobasProduzidas
+lucroCab          (AJ) = (precoArroba − custoArrobaProduzida) × arrobasProduzidas
+margem            (AH) = lucroCab / (arrobas no abate × precoArroba)
 margemMes         (AI) = margem × 30,5 / diasCocho
 ```
+`fracaoCarcacaInformada` e `fracaoPrecoInformado` são a parte dos abatidos com o dado informado no embarque; `origemDoDado` as traduz em *informado* (todos), *estimado* (nenhum) ou *parcial*, que é como a tela e o Excel rotulam os indicadores. O formulário só aceita carcaça entre 35 % e 70 % do peso médio do embarque (`RENDIMENTO_CARCACA_MINIMO` / `MAXIMO`).
 
 ### 18.6 Consolidação (`consolidarResultados`)
-Vários lotes como se fossem um: pesos, dias de cocho e arrobas ponderados pelos **abatidos**; consumo e GMD pelo consumo, pelas **diárias**; GMD, conversão e custos saem dos **totais** (não da média dos indicadores de cada lote). Lote sem o indicador (zero) fica fora da média.
+Vários lotes como se fossem um: pesos, dias de cocho e arrobas ponderados pelos **abatidos**; consumo e GMD pelo consumo, pelas **diárias**; GMD, conversão e custos saem dos **totais** (não da média dos indicadores de cada lote). Lote sem o indicador (zero) fica fora da média. O lucro por cabeça considera só os lotes com valor da arroba (`lotesComPreco`), e `fracaoCarcacaInformada` é ponderada pelos abatidos.

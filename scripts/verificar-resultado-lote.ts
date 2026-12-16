@@ -4,8 +4,9 @@
  *
  * O que não pode quebrar: o Lote 2 da planilha reproduzido coluna a coluna, a
  * leitura das duas unidades do histórico (dias do app, com totais do lote, e
- * dias migrados, já por cabeça), o descarte do consumo do dia do embarque e o
- * rateio do custo quando parte do lote sai sem ser abatida.
+ * dias migrados, já por cabeça), o descarte do consumo do dia do embarque, o
+ * rateio do custo quando parte do lote sai sem ser abatida e a carcaça e o
+ * valor da arroba informados no embarque valendo no lugar da estimativa.
  *
  * Rodar:  npx tsx scripts/verificar-resultado-lote.ts
  */
@@ -17,6 +18,7 @@ import {
   ehMorte,
   ehVenda,
   montarDiasPorLote,
+  origemDoDado,
   type DiaResultadoLote,
   type HistoricoDia,
   type MovimentacaoResultado,
@@ -38,8 +40,9 @@ const mov = (
   movimentacao: string,
   data: string,
   quantidade: number,
-  pesoMedio = 0
-): MovimentacaoResultado => ({ evento, movimentacao, data, quantidade, pesoMedio });
+  pesoMedio = 0,
+  venda: Pick<MovimentacaoResultado, "pesoCarcaca" | "valorArroba"> = {}
+): MovimentacaoResultado => ({ evento, movimentacao, data, quantidade, pesoMedio, ...venda });
 
 const params = (p: Partial<ParametrosResultadoLote> = {}): ParametrosResultadoLote => ({
   custoOperacional: 0,
@@ -218,7 +221,8 @@ checar("peso de entrada ponderado", ponderado?.pesoEntrada, 380);
 checar("peso de saída ponderado", ponderado?.pesoSaida, 530);
 perto("GMD real", ponderado?.gmd, 150 / 91);
 checar("embarques em ordem", ponderado?.embarques.map((e) => e.data).join(","), "2026-04-01,2026-04-11");
-checar("fêmeas: rendimento de abate", ponderado?.rendimentoSaida, 0.51);
+perto("fêmeas: rendimento de abate estimado", ponderado?.rendimentoSaida, 0.51);
+checar("sem carcaça informada: tudo estimado", ponderado?.fracaoCarcacaInformada, 0);
 checar("sem trato: CMS zero", ponderado?.cmsKgCab, 0);
 checar("sem trato: conversão zero", ponderado?.conversaoAlimentar, 0);
 checar("sem preço: lucro zero", ponderado?.lucroCab, 0);
@@ -271,6 +275,86 @@ checar("saldo: animais no lote", comSaldo?.saldo, 20);
 checar("saldo: diárias contam até hoje", comSaldo?.diarias, 10200);
 perto("saldo: custo só das diárias dos abatidos", comSaldo?.custoCab, 1000);
 
+// ── Carcaça e valor da arroba informados no embarque ──
+console.log("\nEmbarque com peso de carcaça e valor da arroba");
+checar("origem: todos com o dado", origemDoDado(1), "informado");
+checar("origem: nenhum com o dado", origemDoDado(0), "estimado");
+checar("origem: parte com o dado", origemDoDado(0.6), "parcial");
+
+const entrada100 = mov("Entrada", "Compra", "2026-01-01", 100, 400);
+const informado = calcularResultadoLote(
+  {
+    categoria: "Macho inteiro",
+    movimentacoes: [entrada100, mov("Saida", "Venda", "2026-04-11", 100, 550, { pesoCarcaca: 302.5, valorArroba: 320 })],
+  },
+  [dia({ custo: 150000, cmsKgCab: 10 })],
+  // o rendimento e o preço dos parâmetros não podem entrar: o embarque tem os dois
+  params({ rendimentoSaidaMachos: 0.54, precoArroba: 250, hoje: "2026-04-11" })
+);
+perto("informado: peso de carcaça do embarque", informado?.pesoCarcaca, 302.5);
+perto("informado: rendimento real, não o do parâmetro", informado?.rendimentoSaida, 0.55);
+checar("informado: carcaça de todos os abatidos", informado?.fracaoCarcacaInformada, 1);
+perto("informado: @ produzidas", informado?.arrobasProduzidas, (302.5 - 200) / 15);
+perto("informado: valor da arroba do embarque", informado?.precoArroba, 320);
+checar("informado: preço de todos os abatidos", informado?.fracaoPrecoInformado, 1);
+perto("informado: valor de venda por cabeça", informado?.valorVendaCab, (320 * 302.5) / 15, 4);
+perto("informado: receita do ganho", informado?.receitaCab, (320 * 102.5) / 15, 4);
+perto("informado: lucro por cabeça", informado?.lucroCab, (320 * 102.5) / 15 - 1500, 4);
+perto("informado: margem", informado?.margem, ((320 * 102.5) / 15 - 1500) / ((320 * 302.5) / 15));
+
+const semParametro = calcularResultadoLote(
+  {
+    categoria: "Macho inteiro",
+    movimentacoes: [entrada100, mov("Saida", "Venda", "2026-04-11", 100, 550, { valorArroba: 320 })],
+  },
+  [dia({ custo: 150000, cmsKgCab: 10 })],
+  params({ hoje: "2026-04-11" })
+);
+perto("só o valor informado: carcaça estimada", semParametro?.pesoCarcaca, 550 * 0.54);
+checar("só o valor informado: carcaça estimada (fração)", semParametro?.fracaoCarcacaInformada, 0);
+perto("só o valor informado: financeiro sai sem preço nos parâmetros", semParametro?.precoArroba, 320);
+checar("só o valor informado: lucro calculado", (semParametro?.lucroCab ?? 0) > 0, true);
+
+// Dois embarques: o primeiro com carcaça e valor, o segundo sem nenhum dos dois
+const movsMisto = [
+  entrada100,
+  mov("Saida", "Venda", "2026-04-11", 40, 500),
+  mov("Saida", "Venda", "2026-04-01", 60, 540, { pesoCarcaca: 302.4, valorArroba: 330 }),
+];
+const misto = calcularResultadoLote(
+  { categoria: "Macho inteiro", movimentacoes: movsMisto },
+  [],
+  params({ precoArroba: 300, hoje: "2026-04-11" })
+);
+checar("misto: 1º embarque com carcaça informada", misto?.embarques[0]?.carcacaInformada, true);
+checar("misto: 2º embarque com carcaça estimada", misto?.embarques[1]?.carcacaInformada, false);
+perto("misto: 2º embarque estimado pelo rendimento", misto?.embarques[1]?.pesoCarcaca, 270);
+checar("misto: 2º embarque com o preço dos parâmetros", misto?.embarques[1]?.valorArroba, 300);
+checar("misto: 2º embarque sem valor informado", misto?.embarques[1]?.valorInformado, false);
+perto("misto: carcaça ponderada pela quantidade", misto?.pesoCarcaca, 289.44);
+perto("misto: rendimento = carcaça ÷ peso de saída", misto?.rendimentoSaida, 289.44 / 524);
+perto("misto: fração com carcaça informada", misto?.fracaoCarcacaInformada, 0.6);
+checar("misto: origem da carcaça", origemDoDado(misto?.fracaoCarcacaInformada ?? 0), "parcial");
+perto("misto: preço ponderado pelas arrobas", misto?.precoArroba, (330 * 60 * 302.4 + 300 * 40 * 270) / (60 * 302.4 + 40 * 270));
+perto("misto: fração com valor informado", misto?.fracaoPrecoInformado, 0.6);
+
+const mistoSemParametro = calcularResultadoLote({ categoria: "Macho inteiro", movimentacoes: movsMisto }, [], params({ hoje: "2026-04-11" }));
+perto("misto sem preço nos parâmetros: vale o preço informado", mistoSemParametro?.precoArroba, 330);
+checar("misto sem preço nos parâmetros: 2º embarque sem preço", mistoSemParametro?.embarques[1]?.valorArroba, 0);
+
+const vazio = calcularResultadoLote(
+  {
+    categoria: "Macho inteiro",
+    movimentacoes: [entrada100, mov("Saida", "Venda", "2026-04-11", 100, 550, { pesoCarcaca: null, valorArroba: 0 })],
+  },
+  [dia({ custo: 150000, cmsKgCab: 10 })],
+  params({ hoje: "2026-04-11" })
+);
+perto("campos apagados (null/0): carcaça estimada", vazio?.pesoCarcaca, 550 * 0.54);
+checar("campos apagados: sem preço", vazio?.precoArroba, 0);
+checar("campos apagados: valor de venda zero", vazio?.valorVendaCab, 0);
+checar("campos apagados: lucro zero", vazio?.lucroCab, 0);
+
 // ── Consolidação ──
 console.log("\nConsolidação de lotes");
 const loteA = calcularResultadoLote(
@@ -296,6 +380,13 @@ perto("conversão dos totais", resumo.conversaoAlimentar, 6);
 perto("custo da diária dos totais", resumo.custoDiaria, 4.8);
 perto("custo por cabeça", resumo.custoCab, 400);
 perto("custo por kg de ganho", resumo.custoKgGanho, 3);
+checar("sem preço: nenhum lote com financeiro", resumo.lotesComPreco, 0);
+checar("sem preço: lucro zero", resumo.lucroCab, 0);
+checar("sem carcaça informada: fração zero", resumo.fracaoCarcacaInformada, 0);
+const resumoMisto = consolidarResultados([loteB, informado].filter((r) => r !== null));
+checar("um lote com preço", resumoMisto.lotesComPreco, 1);
+perto("lucro só do lote com preço", resumoMisto.lucroCab, informado?.lucroCab ?? 0);
+perto("carcaça informada ponderada pelos abatidos", resumoMisto.fracaoCarcacaInformada, 100 / 150);
 checar("sem lotes: tudo zero", consolidarResultados([]).gmd, 0);
 
 console.log(falhas === 0 ? "\nTudo certo." : `\n${falhas} falha(s).`);

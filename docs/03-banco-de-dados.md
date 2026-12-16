@@ -168,6 +168,8 @@ ID = `${Date.now()}_u` (usuário) ou `_a` (assistente).
 | quantidade | number | Cabeças |
 | pesoMedio | number | kg |
 | observacao | string | |
+| pesoCarcaca | number? \| null | Só na saída `Venda`, opcional: peso médio de carcaça do embarque, kg por cabeça. Ausente ou `null` = não informado (o Resultado Lote estima) |
+| valorArroba | number? \| null | Só na saída `Venda`, opcional: valor recebido pela arroba, R$. Ausente ou `null` = não informado |
 
 **`lotes/{id}/leituras/{id}`**
 | Campo | Tipo | Descrição |

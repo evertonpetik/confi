@@ -16,6 +16,12 @@ import {
   montarExtratoLote,
   MovimentacaoLoteExtrato,
 } from "@/utils/loteMovimentacoes";
+import {
+  ehVenda,
+  KG_POR_ARROBA,
+  RENDIMENTO_CARCACA_MAXIMO,
+  RENDIMENTO_CARCACA_MINIMO,
+} from "@/utils/resultadoLote";
 import { Feather } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
@@ -69,6 +75,9 @@ type MovForm = {
   quantidade: string;
   pesoMedio: string;
   observacao: string;
+  /** Só na saída "Venda", opcionais. */
+  pesoCarcaca: string;
+  valorArroba: string;
 };
 
 const TAMANHO_PAGINA = 30;
@@ -81,6 +90,8 @@ function getEmptyMovForm(): MovForm {
     quantidade: "",
     pesoMedio: "",
     observacao: "",
+    pesoCarcaca: "",
+    valorArroba: "",
   };
 }
 
@@ -111,6 +122,21 @@ function parseNum(valor: string): number {
 
 function numToStr(n: number): string {
   return String(n).replace(".", ",");
+}
+
+function formatarNumero(valor: number, casas: number): string {
+  return valor.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+}
+
+/** Carcaça e valor da arroba de um embarque, para o extrato; "" se a venda não tem nenhum dos dois. */
+function descreverVenda(m: Pick<Movimentacao, "pesoMedio" | "pesoCarcaca" | "valorArroba">): string {
+  const partes: string[] = [];
+  if (m.pesoCarcaca != null && m.pesoCarcaca > 0) {
+    const rendimento = m.pesoMedio > 0 ? ` (${formatarNumero((m.pesoCarcaca / m.pesoMedio) * 100, 1)}%)` : "";
+    partes.push(`Carcaça ${formatarPeso(m.pesoCarcaca)}${rendimento}`);
+  }
+  if (m.valorArroba != null && m.valorArroba > 0) partes.push(`R$ ${formatarNumero(m.valorArroba, 2)}/@`);
+  return partes.join(" · ");
 }
 
 export function MovimentacaoFormModal({
@@ -177,6 +203,14 @@ export function MovimentacaoFormModal({
       : null;
 
   const eventoForm = editando && editandoTransferencia ? editando.evento : movForm.evento;
+
+  // Embarque para abate: a saída "Venda" aceita peso de carcaça e valor da arroba
+  const vendaForm = !editandoTransferencia && ehVenda(movForm);
+  const carcacaDigitada = parseNum(movForm.pesoCarcaca);
+  const valorDigitado = parseNum(movForm.valorArroba);
+  const pesoDigitado = parseNum(movForm.pesoMedio);
+  const rendimentoDigitado =
+    carcacaDigitada > 0 && pesoDigitado > 0 ? carcacaDigitada / pesoDigitado : null;
 
   // Nova transferência: saída com tipo de transferência gera a entrada no destino
   const isTransferencia =
@@ -245,6 +279,8 @@ export function MovimentacaoFormModal({
       quantidade: String(m.quantidade),
       pesoMedio: numToStr(m.pesoMedio),
       observacao: m.observacao ?? "",
+      pesoCarcaca: m.pesoCarcaca != null && m.pesoCarcaca > 0 ? numToStr(m.pesoCarcaca) : "",
+      valorArroba: m.valorArroba != null && m.valorArroba > 0 ? numToStr(m.valorArroba) : "",
     });
     setDestinoLoteId("");
     setModo("form");
@@ -277,6 +313,29 @@ export function MovimentacaoFormModal({
       return;
     }
     const data = dateToISO(movForm.data);
+
+    // Carcaça e valor da arroba: opcionais, só no embarque. Vazio na edição
+    // grava null para apagar o que estava informado; no lançamento novo o campo
+    // nem é gravado.
+    const carcaca = vendaForm && movForm.pesoCarcaca.trim() ? carcacaDigitada : null;
+    const valorArroba = vendaForm && movForm.valorArroba.trim() ? valorDigitado : null;
+    if (carcaca !== null) {
+      const rendimento = carcaca / peso;
+      if (!(rendimento >= RENDIMENTO_CARCACA_MINIMO && rendimento <= RENDIMENTO_CARCACA_MAXIMO)) {
+        avisar(
+          "Atenção",
+          `Peso de carcaça deve ser a média por cabeça, em kg: entre ${formatarNumero(peso * RENDIMENTO_CARCACA_MINIMO, 0)} e ${formatarNumero(peso * RENDIMENTO_CARCACA_MAXIMO, 0)} kg para o peso médio informado (rendimento de ${formatarNumero(RENDIMENTO_CARCACA_MINIMO * 100, 0)}% a ${formatarNumero(RENDIMENTO_CARCACA_MAXIMO * 100, 0)}%).`
+        );
+        return;
+      }
+    }
+    if (valorArroba !== null && !(valorArroba > 0)) {
+      avisar("Atenção", "Valor da @ deve ser um número positivo.");
+      return;
+    }
+    const dadosVenda: Pick<MovimentacaoDados, "pesoCarcaca" | "valorArroba"> = {};
+    if (carcaca !== null || editando?.pesoCarcaca != null) dadosVenda.pesoCarcaca = carcaca;
+    if (valorArroba !== null || editando?.valorArroba != null) dadosVenda.valorArroba = valorArroba;
 
     if (isTransferencia) {
       if (!destinoLoteId) {
@@ -325,6 +384,7 @@ export function MovimentacaoFormModal({
           quantidade: qtd,
           pesoMedio: peso,
           observacao: movForm.observacao,
+          ...dadosVenda,
         });
       } else if (isTransferencia) {
         ok = await onTransferir(loteId, destinoLoteId, {
@@ -341,6 +401,7 @@ export function MovimentacaoFormModal({
           quantidade: qtd,
           pesoMedio: peso,
           observacao: movForm.observacao,
+          ...dadosVenda,
         });
       }
       if (ok !== false) voltarParaLista();
@@ -368,6 +429,7 @@ export function MovimentacaoFormModal({
 
   function renderMovimentacao(m: MovimentacaoLoteExtrato) {
     const entrada = m.evento === "Entrada";
+    const venda = ehVenda(m) ? descreverVenda(m) : "";
     return (
       <View key={m.id} style={styles.movItem}>
         <View style={[styles.movIcone, entrada ? styles.movIconeEntrada : styles.movIconeSaida]}>
@@ -398,6 +460,7 @@ export function MovimentacaoFormModal({
               Saldo {m.saldo} cab.
             </Text>
           </View>
+          {venda ? <Text style={styles.movDetalhe}>{venda}</Text> : null}
           {m.observacao ? <Text style={styles.movObs}>{m.observacao}</Text> : null}
         </View>
 
@@ -611,6 +674,39 @@ export function MovimentacaoFormModal({
             />
           </View>
         </View>
+
+        {vendaForm && (
+          <>
+            <View style={styles.row}>
+              <View style={styles.col}>
+                <Text style={styles.label}>Peso de Carcaça (kg/cab)</Text>
+                <Input
+                  placeholder="Opcional"
+                  value={movForm.pesoCarcaca}
+                  onChangeText={(v) => setMovForm((p) => ({ ...p, pesoCarcaca: v }))}
+                  keyboardType="decimal-pad"
+                />
+              </View>
+              <View style={styles.col}>
+                <Text style={styles.label}>Valor da @ (R$)</Text>
+                <Input
+                  placeholder="Opcional"
+                  value={movForm.valorArroba}
+                  onChangeText={(v) => setMovForm((p) => ({ ...p, valorArroba: v }))}
+                  keyboardType="decimal-pad"
+                />
+              </View>
+            </View>
+            <Text style={styles.dicaVenda}>
+              {rendimentoDigitado !== null
+                ? `Rendimento de carcaça de ${formatarNumero(rendimentoDigitado * 100, 1)}% · ${formatarNumero(carcacaDigitada / KG_POR_ARROBA, 2)} @ por cabeça` +
+                  (valorDigitado > 0
+                    ? ` · R$ ${formatarNumero((carcacaDigitada / KG_POR_ARROBA) * valorDigitado, 2)} por cabeça`
+                    : "")
+                : "Sem o peso de carcaça ou o valor da @, o Resultado Lote estima a carcaça pelo rendimento e usa o preço informado na própria tela."}
+            </Text>
+          </>
+        )}
 
         {!editandoTransferencia && (
           <>
@@ -874,6 +970,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#666",
     fontStyle: "italic",
+  },
+  dicaVenda: {
+    fontSize: 12,
+    color: "#888",
+    marginTop: 4,
   },
   movAcoes: {
     width: 68,

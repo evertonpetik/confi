@@ -14,6 +14,10 @@ export type MovimentacaoResultado = {
   data: string; // yyyy-mm-dd
   quantidade: number;
   pesoMedio: number;
+  /** Peso médio de carcaça do embarque (kg/cab) — opcional, só na saída "Venda". */
+  pesoCarcaca?: number | null;
+  /** Valor recebido pela arroba (R$) — opcional, só na saída "Venda". */
+  valorArroba?: number | null;
 };
 
 /** Consumo e custo de um lote em um dia de trato, já por cabeça. */
@@ -63,11 +67,11 @@ export type ParametrosResultadoLote = {
   perdasCocho: number;
   /** Rendimento de carcaça na entrada (fração). */
   rendimentoEntrada: number;
-  /** Rendimento de carcaça no abate, machos (fração). */
+  /** Rendimento de carcaça no abate, machos (fração) — para o embarque sem peso de carcaça. */
   rendimentoSaidaMachos: number;
-  /** Rendimento de carcaça no abate, fêmeas (fração). */
+  /** Rendimento de carcaça no abate, fêmeas (fração) — para o embarque sem peso de carcaça. */
   rendimentoSaidaFemeas: number;
-  /** Preço de venda da arroba (R$); 0 = não informado, sem indicadores financeiros. */
+  /** Preço de venda da arroba (R$) para o embarque sem valor informado; 0 = sem preço. */
   precoArroba: number;
   /** Dia até onde contam as diárias do lote que ainda tem animais (yyyy-mm-dd). */
   hoje: string;
@@ -95,11 +99,33 @@ export const FRACAO_SAIDA_DISTORCE_CONSUMO = 0.1;
  */
 export const CMS_MAXIMO_FRACAO_PESO_SAIDA = 0.04;
 
+/**
+ * Faixa aceita para o peso de carcaça informado no embarque, como fração do
+ * peso vivo. Fora dela o valor é erro de digitação (peso total do lote, peso
+ * vivo no lugar da carcaça, arrobas no lugar de kg).
+ */
+export const RENDIMENTO_CARCACA_MINIMO = 0.35;
+export const RENDIMENTO_CARCACA_MAXIMO = 0.7;
+
 export type EmbarqueLote = {
   data: string;
   quantidade: number;
   pesoMedio: number;
+  /** Peso de carcaça por cabeça (kg): o informado no embarque ou o estimado pelo rendimento. */
+  pesoCarcaca: number;
+  carcacaInformada: boolean;
+  /** Valor da arroba (R$): o informado no embarque ou o preço dos parâmetros; 0 = sem preço. */
+  valorArroba: number;
+  valorInformado: boolean;
 };
+
+export type OrigemDado = "informado" | "estimado" | "parcial";
+
+/** Classifica a fração dos animais abatidos que tem o dado informado no embarque. */
+export function origemDoDado(fracaoInformada: number): OrigemDado {
+  if (fracaoInformada >= 1) return "informado";
+  return fracaoInformada > 0 ? "parcial" : "estimado";
+}
 
 export type ResultadoLote = {
   // Animais
@@ -167,10 +193,15 @@ export type ResultadoLote = {
   custoKgGanho: number;
   custoKgMS: number;
 
-  // Carcaça — estimada pelos rendimentos
+  // Carcaça — a de entrada é sempre estimada pelo rendimento; a de saída é a
+  // informada no embarque, ou a estimada quando o embarque não tem o peso
   rendimentoEntrada: number;
+  /** Peso de carcaça ÷ peso de saída (O). */
   rendimentoSaida: number;
-  pesoCarcaca: number; // I
+  /** Média dos embarques, ponderada pela quantidade (I). */
+  pesoCarcaca: number;
+  /** Fração dos abatidos com peso de carcaça informado no embarque. */
+  fracaoCarcacaInformada: number;
   arrobasEntrada: number;
   arrobasSaida: number;
   /** Arrobas de carcaça produzidas por cabeça (T). */
@@ -184,7 +215,13 @@ export type ResultadoLote = {
   /** Custo por cabeça ÷ arrobas produzidas (AB). */
   custoArrobaProduzida: number;
 
-  // Financeiro — só com preço da arroba informado
+  // Financeiro — só com valor da arroba (do embarque ou dos parâmetros)
+  /** Valor médio da arroba dos embarques, ponderado pelas arrobas; 0 = sem preço (AE). */
+  precoArroba: number;
+  /** Fração dos abatidos com valor da arroba informado no embarque. */
+  fracaoPrecoInformado: number;
+  /** Preço × arrobas no abate. */
+  valorVendaCab: number;
   /** Preço × arrobas produzidas (AF). */
   receitaCab: number;
   /** (Preço − custo da arroba produzida) × arrobas produzidas (AJ). */
@@ -403,17 +440,43 @@ export function calcularResultadoLote(
   const fracaoAbatidos = diarias > 0 ? Math.min(1, Math.max(0, 1 - diariasDeOutros / diarias)) : 0;
   const custoCab = dividir(custoTotal * fracaoAbatidos, qtdAbatida);
 
-  // Carcaça
+  // Carcaça e preço: vale o que foi informado em cada embarque; no embarque
+  // sem o dado, a carcaça é estimada pelo rendimento e o preço é o dos parâmetros
   const rendimentoEntrada = params.rendimentoEntrada;
-  const rendimentoSaida = ehFemea(lote.categoria) ? params.rendimentoSaidaFemeas : params.rendimentoSaidaMachos;
-  const pesoCarcaca = pesoSaida * rendimentoSaida;
+  const rendimentoEstimado = ehFemea(lote.categoria) ? params.rendimentoSaidaFemeas : params.rendimentoSaidaMachos;
+  const precoParametro = params.precoArroba > 0 ? params.precoArroba : 0;
+  const embarques: EmbarqueLote[] = vendas
+    .map((m) => {
+      const carcaca = Number(m.pesoCarcaca);
+      const valor = Number(m.valorArroba);
+      const carcacaInformada = carcaca > 0;
+      const valorInformado = valor > 0;
+      return {
+        data: m.data,
+        quantidade: m.quantidade,
+        pesoMedio: m.pesoMedio,
+        pesoCarcaca: carcacaInformada ? carcaca : m.pesoMedio * rendimentoEstimado,
+        carcacaInformada,
+        valorArroba: valorInformado ? valor : precoParametro,
+        valorInformado,
+      };
+    })
+    .sort((a, b) => a.data.localeCompare(b.data));
+  const abatidosCom = (tem: (e: EmbarqueLote) => boolean) =>
+    embarques.reduce((a, e) => (tem(e) ? a + e.quantidade : a), 0);
+  const pesoCarcaca = embarques.reduce((a, e) => a + e.pesoCarcaca * e.quantidade, 0) / qtdAbatida;
+  const rendimentoSaida = dividir(pesoCarcaca, pesoSaida);
   const arrobasEntrada = (pesoEntrada * rendimentoEntrada) / KG_POR_ARROBA;
   const arrobasSaida = pesoCarcaca / KG_POR_ARROBA;
   const arrobasProduzidas = arrobasSaida - arrobasEntrada;
   const custoArrobaProduzida = arrobasProduzidas > 0 ? dividir(custoCab, arrobasProduzidas) : 0;
 
-  // Financeiro
-  const preco = params.precoArroba > 0 ? params.precoArroba : 0;
+  // Financeiro: preço médio dos embarques com preço, ponderado pelas arrobas
+  const comPreco = embarques.filter((e) => e.valorArroba > 0);
+  const preco = dividir(
+    comPreco.reduce((a, e) => a + e.valorArroba * e.pesoCarcaca * e.quantidade, 0),
+    comPreco.reduce((a, e) => a + e.pesoCarcaca * e.quantidade, 0)
+  );
   const lucroCab = preco > 0 && custoArrobaProduzida > 0 ? (preco - custoArrobaProduzida) * arrobasProduzidas : 0;
   const margem = preco > 0 ? dividir(lucroCab, arrobasSaida * preco) : 0;
 
@@ -425,9 +488,7 @@ export function calcularResultadoLote(
     saldo,
     mortalidade: dividir(qtdMortes, qtdEntrada),
     encerrado: saldo <= 0,
-    embarques: vendas
-      .map((m) => ({ data: m.data, quantidade: m.quantidade, pesoMedio: m.pesoMedio }))
-      .sort((a, b) => a.data.localeCompare(b.data)),
+    embarques,
 
     dataInicial: isoDe(diaInicial),
     dataFinal: isoDe(diaFinal),
@@ -462,6 +523,7 @@ export function calcularResultadoLote(
     rendimentoEntrada,
     rendimentoSaida,
     pesoCarcaca,
+    fracaoCarcacaInformada: abatidosCom((e) => e.carcacaInformada) / qtdAbatida,
     arrobasEntrada,
     arrobasSaida,
     arrobasProduzidas,
@@ -470,6 +532,9 @@ export function calcularResultadoLote(
     conversaoMSArroba: arrobasProduzidas > 0 ? dividir(diasCocho * cmsKgCab, arrobasProduzidas) : 0,
     custoArrobaProduzida,
 
+    precoArroba: preco,
+    fracaoPrecoInformado: abatidosCom((e) => e.valorInformado) / qtdAbatida,
+    valorVendaCab: preco * arrobasSaida,
     receitaCab: preco * Math.max(0, arrobasProduzidas),
     lucroCab,
     margem,
@@ -499,6 +564,11 @@ export type ResumoResultadoLotes = {
   arrobasProduzidas: number;
   ganhoCarcacaDia: number;
   custoArrobaProduzida: number;
+  /** Fração dos abatidos com peso de carcaça informado no embarque. */
+  fracaoCarcacaInformada: number;
+  /** Lotes com valor da arroba (do embarque ou dos parâmetros). */
+  lotesComPreco: number;
+  /** Lucro por cabeça abatida, só dos lotes com preço. */
   lucroCab: number;
 };
 
@@ -532,6 +602,7 @@ export function consolidarResultados(resultados: ResultadoLote[]): ResumoResulta
   const arrobasTotais = soma((r) => Math.max(0, r.arrobasProduzidas) * r.qtdAbatida);
   const arrobasProduzidas = dividir(arrobasTotais, qtdAbatida);
   const ganhoPeso = dividir(ganhoTotal, qtdAbatida);
+  const comPreco = resultados.filter((r) => r.precoArroba > 0);
 
   return {
     lotes: resultados.length,
@@ -555,6 +626,11 @@ export function consolidarResultados(resultados: ResultadoLote[]): ResumoResulta
     arrobasProduzidas,
     ganhoCarcacaDia: dividir(arrobasProduzidas * KG_POR_ARROBA, diasCocho),
     custoArrobaProduzida: dividir(custoAbatidos, arrobasTotais),
-    lucroCab: dividir(soma((r) => r.lucroCab * r.qtdAbatida), qtdAbatida),
+    fracaoCarcacaInformada: dividir(soma((r) => r.fracaoCarcacaInformada * r.qtdAbatida), qtdAbatida),
+    lotesComPreco: comPreco.length,
+    lucroCab: dividir(
+      comPreco.reduce((a, r) => a + r.lucroCab * r.qtdAbatida, 0),
+      comPreco.reduce((a, r) => a + r.qtdAbatida, 0)
+    ),
   };
 }

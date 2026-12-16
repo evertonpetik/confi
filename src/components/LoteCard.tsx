@@ -9,6 +9,10 @@ export type Movimentacao = {
   quantidade: number;
   pesoMedio: number;
   observacao: string;
+  /** Só na saída "Venda" (opcional): peso médio de carcaça do embarque, kg por cabeça. */
+  pesoCarcaca?: number | null;
+  /** Só na saída "Venda" (opcional): valor recebido pela arroba, R$. */
+  valorArroba?: number | null;
 };
 
 export type Lote = {

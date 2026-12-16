@@ -6,6 +6,7 @@ import {
   calcularResultadoLote,
   ehVenda,
   montarDiasPorLote,
+  origemDoDado,
   type DiaResultadoLote,
   type HistoricoDia,
   type MovimentacaoResultado,
@@ -136,6 +137,9 @@ function dataBr(iso: string): string {
   return y && m && d ? `${d}/${m}/${y}` : iso;
 }
 
+const ORIGEM_CARCACA = { informado: "Informada", estimado: "Estimada", parcial: "Parte estimada" };
+const ORIGEM_PRECO = { informado: "Informado", estimado: "Parâmetro", parcial: "Parte informado" };
+
 const COLUNAS_XLSX: ColunaXlsx[] = [
   { titulo: "Lote", largura: 10, valor: (r) => `Lote ${r.numero}` },
   { titulo: "Produtor", largura: 24, valor: (r) => r.produtor },
@@ -175,7 +179,8 @@ const COLUNAS_XLSX: ColunaXlsx[] = [
   { titulo: "Custo do kg de MS (R$)", largura: 21, formato: "moeda", valor: (r) => r.custoKgMS },
   { titulo: "Rend. carcaça entrada", largura: 20, formato: "percentual", valor: (r) => r.rendimentoEntrada },
   { titulo: "Rend. carcaça saída", largura: 19, formato: "percentual", valor: (r) => r.rendimentoSaida },
-  { titulo: "Peso de carcaça estimado (kg)", largura: 27, formato: "decimal", valor: (r) => r.pesoCarcaca },
+  { titulo: "Peso de carcaça (kg)", largura: 19, formato: "decimal", valor: (r) => r.pesoCarcaca },
+  { titulo: "Origem da carcaça", largura: 17, valor: (r) => ORIGEM_CARCACA[origemDoDado(r.fracaoCarcacaInformada)] },
   { titulo: "@ produzidas por cabeça", largura: 22, formato: "decimal", valor: (r) => r.arrobasProduzidas },
   { titulo: "Ganho de carcaça (kg/dia)", largura: 23, valor: (r) => arred(r.ganhoCarcacaDia, 3) },
   { titulo: "Rendimento do ganho", largura: 19, formato: "percentual", valor: (r) => r.rendimentoGanho },
@@ -184,6 +189,9 @@ const COLUNAS_XLSX: ColunaXlsx[] = [
 ];
 
 const COLUNAS_XLSX_FINANCEIRO: ColunaXlsx[] = [
+  { titulo: "Valor da @ (R$)", largura: 15, formato: "moeda", valor: (r) => r.precoArroba },
+  { titulo: "Origem do valor da @", largura: 19, valor: (r) => (r.precoArroba > 0 ? ORIGEM_PRECO[origemDoDado(r.fracaoPrecoInformado)] : "") },
+  { titulo: "Valor de venda (R$/cab)", largura: 22, formato: "moeda", valor: (r) => r.valorVendaCab },
   { titulo: "Receita do ganho (R$/cab)", largura: 24, formato: "moeda", valor: (r) => r.receitaCab },
   { titulo: "Lucro (R$/cab)", largura: 15, formato: "moeda", valor: (r) => r.lucroCab },
   { titulo: "Margem", largura: 10, formato: "percentual", valor: (r) => r.margem },
@@ -192,7 +200,7 @@ const COLUNAS_XLSX_FINANCEIRO: ColunaXlsx[] = [
 
 /**
  * Resultado dos lotes em .xlsx, uma linha por lote. As colunas financeiras só
- * entram quando o preço da arroba foi informado.
+ * entram quando algum lote tem valor da arroba (do embarque ou dos parâmetros).
  */
 export function gerarXlsxResultadoLotes(rows: ResultadoLoteRow[], comFinanceiro: boolean): Uint8Array {
   const colunas = comFinanceiro ? [...COLUNAS_XLSX, ...COLUNAS_XLSX_FINANCEIRO] : COLUNAS_XLSX;
