@@ -129,6 +129,17 @@ perto("realizado ÷ previsto", lote2?.realizadoPrevisto, 20 / 21);
 perto("lucro = receita do ganho − custo por cabeça", lote2?.lucroCab, (lote2?.receitaCab ?? 0) - (lote2?.custoCab ?? 0), 4);
 perto("margem ao mês = margem × 30,5 ÷ dias", lote2?.margemMes, ((lote2?.margem ?? 0) * 30.5) / 66);
 
+// ── Custo operacional informado no cadastro do lote ──
+console.log("\nCusto operacional do lote × parâmetro da fazenda");
+const paramsLote2 = params({ custoOperacional: 2, perdasCocho: 0.02, hoje: "2026-05-10" });
+const custoOpLote2 = (custoOperacional?: number | null) =>
+  calcularResultadoLote({ categoria: "Macho inteiro", movimentacoes: movsLote2, custoOperacional }, diasLote2, paramsLote2)
+    ?.custoOperacional;
+perto("lote com custo próprio usa o dele", custoOpLote2(8), 46696, 2);
+perto("lote em branco usa o parâmetro", custoOpLote2(null), 11674, 2);
+perto("lote antigo (sem o campo) usa o parâmetro", custoOpLote2(), 11674, 2);
+perto("zero no lote é valor, não ausência", custoOpLote2(0), 0, 2);
+
 // ── Unidades do histórico ──
 console.log("\nHistórico: dias do app (totais do lote) × dias migrados (por cabeça)");
 const movsUnidades = [mov("Entrada", "Compra", "2026-01-01", 100, 400), mov("Saida", "Venda", "2026-03-01", 100, 500)];

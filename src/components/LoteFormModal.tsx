@@ -3,10 +3,18 @@ import { Input } from "@/components/Input";
 import { Lote } from "@/components/LoteCard";
 import { Select, SelectOption } from "@/components/Select";
 import { useTheme } from "@/contexts/ThemeContext";
+import { avisar } from "@/services/alerta";
+import {
+  formatarMoeda,
+  lerValorDigitado,
+  MODALIDADE_LABEL,
+  ModalidadeLote,
+  modalidadeDoLote,
+  valorParaCampo,
+} from "@/utils/cobrancaBoitel";
 import { Feather } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -28,6 +36,8 @@ type LoteFormModalProps = {
   tamanhoCorporalOptions: SelectOption[];
   produtorOptions: SelectOption[];
   piqueteOptions: SelectOption[];
+  /** Parâmetro `custo_operacional` da fazenda (R$/cab/dia); 0 se não cadastrado. */
+  custoOperacionalPadrao: number;
   onSave: (data: Omit<Lote, "id" | "movimentacoes">) => void;
   onClose: () => void;
   onAddProdutor?: () => void;
@@ -43,6 +53,8 @@ type LoteForm = {
   produtorId: string;
   gmdEstimado: string;
   pesoAbate: string;
+  modalidade: ModalidadeLote;
+  custoOperacional: string;
   ativo: boolean;
   piqueteId: string;
   piqueteNome: string;
@@ -58,6 +70,8 @@ const emptyForm: LoteForm = {
   produtorId: "",
   gmdEstimado: "",
   pesoAbate: "",
+  modalidade: "proprio",
+  custoOperacional: "",
   ativo: true,
   piqueteId: "",
   piqueteNome: "",
@@ -74,6 +88,7 @@ export function LoteFormModal({
   tamanhoCorporalOptions,
   produtorOptions,
   piqueteOptions,
+  custoOperacionalPadrao,
   onSave,
   onClose,
   onAddProdutor,
@@ -95,12 +110,19 @@ export function LoteFormModal({
           produtorId: lote.produtorId ?? "",
           gmdEstimado: lote.gmdEstimado?.toString() ?? "",
           pesoAbate: lote.pesoAbate?.toString() ?? "",
+          modalidade: modalidadeDoLote(lote.modalidade),
+          // Lote sem custo próprio fica em branco: segue o padrão da fazenda
+          custoOperacional: valorParaCampo(lote.custoOperacional),
           ativo: lote.ativo ?? true,
           piqueteId: lote.piqueteId ?? "",
           piqueteNome: lote.piqueteNome ?? "",
         });
       } else {
-        setForm(emptyForm);
+        // Lote novo já nasce com o custo operacional padrão da fazenda
+        setForm({
+          ...emptyForm,
+          custoOperacional: custoOperacionalPadrao > 0 ? valorParaCampo(custoOperacionalPadrao) : "",
+        });
       }
     }
   }, [visible, lote]);
@@ -125,17 +147,23 @@ export function LoteFormModal({
 
   function handleSave() {
     if (!form.raca || !form.categoria || !form.produtorId || !form.gmdEstimado) {
-      Alert.alert("Atenção", "Preencha os campos obrigatórios: Raça, Categoria, Produtor e GMD Estimado.");
+      avisar("Atenção", "Preencha os campos obrigatórios: Raça, Categoria, Produtor e GMD Estimado.");
       return;
     }
     const gmd = parseFloat(form.gmdEstimado.replace(",", "."));
     if (isNaN(gmd)) {
-      Alert.alert("Atenção", "GMD Estimado deve ser um número válido.");
+      avisar("Atenção", "GMD Estimado deve ser um número válido.");
       return;
     }
     const pesoAbate = form.pesoAbate ? parseFloat(form.pesoAbate.replace(",", ".")) : undefined;
     if (form.pesoAbate && (isNaN(pesoAbate!) || pesoAbate! <= 0)) {
-      Alert.alert("Atenção", "Peso Previsto Abate deve ser um número válido.");
+      avisar("Atenção", "Peso Previsto Abate deve ser um número válido.");
+      return;
+    }
+    // Em branco = null: o lote segue o custo operacional padrão da fazenda
+    const custoOperacional = lerValorDigitado(form.custoOperacional);
+    if (custoOperacional !== null && !(custoOperacional >= 0)) {
+      avisar("Atenção", "Custo Operacional deve ser um número válido.");
       return;
     }
     onSave({
@@ -149,6 +177,8 @@ export function LoteFormModal({
       produtorId: form.produtorId,
       gmdEstimado: gmd,
       pesoAbate: pesoAbate || undefined,
+      modalidade: form.modalidade,
+      custoOperacional,
       ativo: form.ativo,
       piqueteId: form.piqueteId,
       piqueteNome: form.piqueteNome,
@@ -189,6 +219,29 @@ export function LoteFormModal({
                   <Text style={styles.readonlyText}>
                     {lote?.numero ?? nextNumero}
                   </Text>
+                </View>
+
+                {/* Modalidade */}
+                <Text style={styles.label}>Modalidade</Text>
+                <View style={styles.toggleRow}>
+                  {(["proprio", "boitel"] as ModalidadeLote[]).map((modalidade) => {
+                    const ativa = form.modalidade === modalidade;
+                    return (
+                      <TouchableOpacity
+                        key={modalidade}
+                        style={[
+                          styles.toggleButton,
+                          ativa && { backgroundColor: primaryColor, borderColor: primaryColor },
+                        ]}
+                        activeOpacity={0.8}
+                        onPress={() => setForm((p) => ({ ...p, modalidade }))}
+                      >
+                        <Text style={[styles.toggleText, ativa && styles.toggleTextActive]}>
+                          {MODALIDADE_LABEL[modalidade]}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 {/* Raca */}
@@ -280,6 +333,24 @@ export function LoteFormModal({
                   }
                   keyboardType="decimal-pad"
                 />
+
+                {/* Custo Operacional */}
+                <Text style={styles.label}>Custo Operacional (R$/cab/dia)</Text>
+                <Input
+                  placeholder={
+                    custoOperacionalPadrao > 0
+                      ? `Padrão da fazenda: ${formatarMoeda(custoOperacionalPadrao)}`
+                      : "Ex: 2,00"
+                  }
+                  value={form.custoOperacional}
+                  onChangeText={(v) =>
+                    setForm((p) => ({ ...p, custoOperacional: v }))
+                  }
+                  keyboardType="decimal-pad"
+                />
+                <Text style={styles.hint}>
+                  Em branco, vale o padrão da fazenda.
+                </Text>
 
                 {/* Toggle Ativo */}
                 <Text style={styles.label}>Status</Text>
@@ -379,6 +450,10 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#444",
     marginTop: 6,
+  },
+  hint: {
+    fontSize: 12,
+    color: "#888",
   },
   readonlyField: {
     width: "100%",

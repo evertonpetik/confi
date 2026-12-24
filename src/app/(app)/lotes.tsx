@@ -15,6 +15,7 @@ import { useProgresso } from "@/hooks/useProgresso";
 import { useCardLargo } from "@/hooks/useCardLargo";
 import { useResponsive } from "@/hooks/useResponsive";
 import { avisar } from "@/services/alerta";
+import { excluirDadosBoitel } from "@/services/boitel";
 import { proximoEmbarqueAgendado } from "@/services/embarqueAgendado";
 import {
   addDocument,
@@ -24,6 +25,7 @@ import {
 } from "@/services/firestoreService";
 import { transferirEntreLotes } from "@/services/transferenciaLote";
 import { localizarParTransferencia } from "@/utils/loteMovimentacoes";
+import { modalidadeDoLote } from "@/utils/cobrancaBoitel";
 import { getHojeStr } from "@/utils/mapaTratoCalc";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -74,6 +76,8 @@ export default function Lotes() {
   const [produtorOptions, setProdutorOptions] = useState<SelectOption[]>([]);
   const [movimentacaoOptions, setMovimentacaoOptions] = useState<{ descricao: string; tipo: string }[]>([]);
   const [allPiqueteOptions, setAllPiqueteOptions] = useState<SelectOption[]>([]);
+  // Parâmetro custo_operacional da fazenda: padrão do campo no cadastro do lote
+  const [custoOperacionalPadrao, setCustoOperacionalPadrao] = useState(0);
 
   // Modais inline para cadastro rápido
   const [inlineProdutorVisible, setInlineProdutorVisible] = useState(false);
@@ -88,7 +92,7 @@ export default function Lotes() {
 
   async function fetchOptions() {
     try {
-      const [racaSnap, catSnap, compSnap, impSnap, tamSnap, prodSnap, movSnap, piqueteSnap] =
+      const [racaSnap, catSnap, compSnap, impSnap, tamSnap, prodSnap, movSnap, piqueteSnap, parametrosSnap] =
         await Promise.all([
           getCollection("raca"),
           getCollection("categoria"),
@@ -98,7 +102,12 @@ export default function Lotes() {
           getCollection("produtores"),
           getCollection("movimentacao"),
           getCollection("piquetes"),
+          getCollection("parametros"),
         ]);
+
+      const custoOpDoc = parametrosSnap.docs.find((d) => d.data().descricao === "custo_operacional");
+      const custoOp = custoOpDoc ? Number(custoOpDoc.data().valor) : 0;
+      setCustoOperacionalPadrao(custoOp > 0 ? custoOp : 0);
 
       setRacaOptions(
         racaSnap.docs.map((d) => ({
@@ -215,6 +224,9 @@ export default function Lotes() {
           ativo: loteData.ativo ?? true,
           piqueteId: loteData.piqueteId ?? "",
           piqueteNome: loteData.piqueteNome ?? "",
+          pesoAbate: typeof loteData.pesoAbate === "number" ? loteData.pesoAbate : undefined,
+          modalidade: modalidadeDoLote(loteData.modalidade),
+          custoOperacional: typeof loteData.custoOperacional === "number" ? loteData.custoOperacional : null,
           movimentacoes,
         };
       });
@@ -646,6 +658,8 @@ export default function Lotes() {
           ["lotes", deleteTarget.id, "movimentacoes"], movDoc.id
         );
       }
+      // Custos e recebimentos do boitel ficam fora do lote (coleção `boitel`)
+      await excluirDadosBoitel(deleteTarget.id);
       await deleteDocument(["lotes"], deleteTarget.id);
       setLotes((prev) => prev.filter((l) => l.id !== deleteTarget.id));
       setDeleteTarget(null);
@@ -781,6 +795,7 @@ export default function Lotes() {
         tamanhoCorporalOptions={tamanhoCorporalOptions}
         produtorOptions={produtorOptions}
         piqueteOptions={availablePiqueteOptions}
+        custoOperacionalPadrao={custoOperacionalPadrao}
         onSave={handleSave}
         onClose={() => {
           setModalVisible(false);

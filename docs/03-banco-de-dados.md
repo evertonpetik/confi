@@ -39,6 +39,8 @@ fazendas/{fazendaId}
 │   ├── leituras/{id}
 │   ├── embarquesAgendados/{id}
 │   └── estimativasPeso/{id}
+├── boitel/{loteId}                         ← custos de cobrança do lote de boitel (tela restrita)
+│   └── recebimentos/{id}
 ├── insumos/{id}
 │   ├── compras/{id}
 │   ├── saidas/{id}
@@ -90,6 +92,7 @@ lotes/{…}                                               ← raiz, legado pré 
 | fazendas | string[] | IDs das fazendas permitidas (admin ignora) |
 | modulos | `("iconfi" \| "ifarm" \| "abastecimento")[]` | Módulos liberados |
 | telas | string[] \| null? | Rotas liberadas (ex.: `["home","leitura","tratador"]`). Ausente/null/vazio = todas as telas dos módulos. Ignorado para admin. Catálogo em `src/constants/telas.ts` |
+| telasRestritas | string[] \| null? | Rotas **restritas** liberadas (hoje só `["boitel"]`). Ausente/null/vazio = nenhuma. Não é coberto por `telas` nem por "todas as telas"; ignorado para admin, que abre tudo |
 | telefone | string? | Número WhatsApp (E.164 sem `+`) para o copiloto |
 
 ### 4.2 `fazendas/{fazendaId}`
@@ -159,6 +162,8 @@ ID = `${Date.now()}_u` (usuário) ou `_a` (assistente).
 | produtor, produtorId | string | Desnormalizado + referência |
 | gmdEstimado | number | kg/dia |
 | pesoAbate | number? | Meta de peso de abate (kg) |
+| modalidade | `"proprio" \| "boitel"`? | Ausente = gado próprio. `boitel` faz o lote aparecer na tela Boitel |
+| custoOperacional | number? \| null | R$/cab/dia. Ausente ou `null` = vale o parâmetro `custo_operacional` da fazenda; zero é valor válido |
 | ativo | boolean | |
 | piqueteId, piqueteNome | string | Vazios quando inativo |
 | dietaId, dietaNome | string? | Presentes em dados legados |
@@ -201,6 +206,23 @@ ID = `${Date.now()}_u` (usuário) ou `_a` (assistente).
 | metodo | `"ia_visual" \| "modelo_local"` |
 | observacao | string |
 | loteId, loteNumero, raca, categoria, pesoProjetadoSistema | nullable |
+
+### 6.2.1 `boitel/{loteId}` — ID = ID do lote
+Valores de cobrança do lote de boitel. Ficam fora do documento do lote para que a tela Lotes, o espelho do BigQuery (`bqLotes`) e a carga offline não carreguem valores que só alguns usuários podem ver. Documento ausente = sem custos lançados (zeros). Apagado junto com o lote.
+| Campo | Tipo | Descrição |
+| --- | --- | --- |
+| custoBoitel | number | R$/cab/dia, somado à diária |
+| custoAdicionalDia | number | R$/dia do lote inteiro |
+| custoBoitelAcordado | number \| null | Diária fechada com o dono (R$/cab/dia); `null` = cobra a diária apurada |
+| atualizadoEm | string ISO | |
+
+**`boitel/{loteId}/recebimentos/{id}`**
+| Campo | Tipo | Descrição |
+| --- | --- | --- |
+| data | string `yyyy-mm-dd` | Dia do recebimento |
+| valor | number | R$ (> 0) |
+| observacao | string | |
+| criadoEm | string ISO | |
 
 ### 6.3 `insumos/{id}`
 | Campo | Tipo | Descrição |
@@ -443,6 +465,8 @@ lotes/**            read/write: autenticado            (legado raiz)
 tudo o mais         negado
 ```
 `perfil()` faz `get()` em `usuarios/{request.auth.uid}`. As coleções raiz `whatsappSessoes`/`whatsappUsuarios` só são acessadas pelo backend (firebase-admin, que ignora rules).
+
+**Telas restritas não têm regra própria.** A coleção `boitel` cai em `fazendas/{id}/**`: qualquer usuário com acesso à fazenda consegue ler e gravar por fora do app, e o próprio usuário pode alterar `telasRestritas` no seu documento em `usuarios`. A restrição do Boitel é do aplicativo (menu, guarda de rota e conferência na tela) — para valer contra acesso direto ao banco, falta uma regra para `fazendas/{id}/boitel/**` conferindo `perfil().telasRestritas` e o bloqueio da autoedição desse campo.
 
 ### Storage (`storage.rules`)
 ```

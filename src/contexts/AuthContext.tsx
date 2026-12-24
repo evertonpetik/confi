@@ -40,6 +40,11 @@ export type UsuarioProfile = {
    * Ignorado para admin. Regras em `constants/telas.ts`.
    */
   telas?: string[] | null;
+  /**
+   * Telas restritas liberadas (ex.: "boitel"). Não entram em "todas as telas
+   * dos módulos": sem a rota aqui, só o admin abre.
+   */
+  telasRestritas?: string[] | null;
 };
 
 export type Fazenda = {
@@ -117,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           fazendas: data.fazendas ?? [],
           modulos: data.modulos ?? [],
           telas: Array.isArray(data.telas) ? data.telas : null,
+          telasRestritas: Array.isArray(data.telasRestritas) ? data.telasRestritas : [],
         };
         setUserProfile(profile);
         await loadFazendas(profile);

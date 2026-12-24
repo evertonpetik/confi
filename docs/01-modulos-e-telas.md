@@ -6,9 +6,11 @@
 
 A seleção de módulo (`src/app/selecao-modulo.tsx`) oferece ao usuário apenas os módulos presentes em `usuarios/{uid}.modulos` (admin vê todos). O drawer (`src/app/(app)/_layout.tsx`) monta o menu a partir do catálogo `src/constants/telas.ts` (`menuDoModulo`), filtrando pelas **telas permitidas** do perfil (`usuarios/{uid}.telas`); uma guarda de rota no mesmo layout redireciona para a primeira tela permitida quem tenta abrir uma rota não liberada.
 
+**Telas restritas** (`restrita: true` no catálogo — hoje só o **Boitel**) não entram em "todas as telas do módulo": abrem apenas para o admin ou para quem tem a rota em `usuarios/{uid}.telasRestritas`, marcada pelo admin no cadastro de usuários (§8.2). O perfil é lido no login — a liberação vale a partir da próxima entrada do usuário.
+
 | Módulo | Rotas do menu | Rotas internas (sem item de menu) |
 | --- | --- | --- |
-| **iConfi** | home, produtores, lotes, leitura, insumos, dietas, roteiros, mapa-trato, tratador, estimativa-peso, analise-lote, resultado-lote, relatorio-historico | — |
+| **iConfi** | home, produtores, lotes, boitel (restrita), leitura, insumos, dietas, roteiros, mapa-trato, tratador, estimativa-peso, analise-lote, resultado-lote, relatorio-historico | — |
 | **iFarm** | home-ifarm, animais, movimentacoes, sanidade, consulta-gta, pesagem-lista, processos | pesagem-leitura, pesagem-historico, pesagem-balanca, animal-detalhe, brincos, fechar-processo |
 | **Abastecimento** | home-abastecimento, tanques, veiculos, abastecimento, historico-combustivel | — |
 | **iAgri** | home-iagri, insumos-lavoura, movimentacoes-lavoura | — |
@@ -62,7 +64,9 @@ CRUD de produtores (`ProdutorCard`, `ProdutorFormModal`). Busca UF/município na
 CRUD de lotes e suas movimentações. Carrega tabelas auxiliares (`raca`, `categoria`, `compensatorio`, `implante`, `tamanhoCorporal`, `produtores`, `movimentacao`, `piquetes`) e o `historicoMapaTrato` para o financeiro.
 
 - **Lista**: um card compacto por lote (`LoteCard` sobre `CardLista`) — em telas largas (lista ≥ 1080 px) tudo em uma linha (lote e selos | animais | KG inicial/previsto/real | GMD estimado/real | dias | ações); em telas estreitas os indicadores quebram em linhas de até 4. Lote com embarque agendado fica destacado em laranja.
-- `LoteFormModal`: número sequencial automático, raça, categoria, compensatório, implante, tamanho corporal, produtor, GMD estimado, **peso de abate** (meta), piquete (só piquetes livres), ativo. Permite criar produtor inline.
+- `LoteFormModal`: número sequencial automático, **modalidade** (*Gado Próprio* / *Boitel* — lote antigo, sem o campo, é gado próprio; o card do lote de boitel leva o selo "Boitel"), raça, categoria, compensatório, implante, tamanho corporal, produtor, GMD estimado, **peso de abate** (meta), **custo operacional** (R$/cab/dia), piquete (só piquetes livres), ativo. Permite criar produtor inline.
+  - **Custo operacional**: o lote novo já abre com o parâmetro `custo_operacional` da fazenda preenchido; o valor gravado no lote vale no lugar do parâmetro na Análise de Lote, no Resultado Lote e na cobrança do boitel (`loteCalcCore.ts::custoOperacionalDoLote`). Em branco (`null`), o lote segue o parâmetro; zero é um valor válido.
+  - Os demais valores do boitel (custo boitel, adicional, diária acordada e recebimentos) **não** ficam nesta tela: são da tela Boitel (§4.14), de acesso restrito.
 - **Movimentações** (`MovimentacaoFormModal`, ícone do carrinho): extrato do lote montado por `utils/loteMovimentacoes.ts` — entradas e saídas em ordem cronológica, com o saldo de animais após cada uma (no mesmo dia a entrada vem antes da saída). Filtros *Todas* (padrão) / *Entradas* / *Saídas*, ordem mais recentes ↔ mais antigas e paginação de 30 em 30. Resumo com quantidade atual e KG previsto hoje.
   - **Lançamento** em tela própria (*Nova Movimentação*): Entrada/Saída com tipo (da tabela `movimentacao`), data, quantidade, peso médio, observação. Saída do tipo transferência pede o lote de destino e gera o par Saída/Entrada (`services/transferenciaLote.ts`).
   - **Saída "Venda"** (embarque para abate) mostra dois campos **opcionais**: *Peso de Carcaça (kg/cab)* — média por cabeça, aceita entre 35 % e 70 % do peso médio — e *Valor da @ (R$)*. A tela mostra o rendimento, as arrobas e o valor por cabeça enquanto se digita, e o extrato exibe a carcaça e o valor informados. São os dados reais usados pelo Resultado Lote (§4.13); em branco, ele estima. Esvaziar o campo na edição (ou trocar o tipo da saída) apaga o valor gravado.
@@ -72,7 +76,7 @@ CRUD de lotes e suas movimentações. Carrega tabelas auxiliares (`raca`, `categ
 - `TransferenciaLoteModal`: transfere animais entre lotes (`services/transferenciaLote.ts`) gerando Saída na origem e Entrada no destino com tipo "Transferência".
 - `AgendarEmbarqueModal`: grava em `lotes/{id}/embarquesAgendados` (data, quantidade, observação, status `agendado`/`cancelado`). Lista os agendamentos pendentes em ordem de data, com **edição** (`atualizarEmbarqueAgendado`) e cancelamento com confirmação; o lançamento fica em tela própria (*Novo Agendamento*), aberta direto quando não há nada agendado. Embarque total previsto para hoje tira o lote do mapa de trato; parcial reduz a quantidade.
 - `FaturamentoModal`: lista por dia os kg de MS consumidos e o custo do lote (de `historicoMapaTrato.custoPorLote` / `msPorLote`) e o custo acumulado.
-- Inativar lote limpa piquete e o remove dos roteiros; excluir lote exige confirmação.
+- Inativar lote limpa piquete e o remove dos roteiros; excluir lote exige confirmação e apaga também os custos e recebimentos do boitel do lote (`services/boitel.ts::excluirDadosBoitel`).
 
 ### 4.4 `insumos.tsx`
 CRUD de insumos (`InsumoCard`, `InsumoFormModal`, `CompraFormModal`, `ConferenciaMSModal`).
@@ -112,18 +116,24 @@ Versão mobile em wizard para o operador do vagão: `SELECT_VAGAO → SELECT_ROT
 Foto do animal (câmera ou galeria) → estimativa de peso. Dois métodos: **IA visual** (Anthropic, chave em `configuracoesIA` com `descricao = "ANTHROPIC_API_KEY"`; passa raça, categoria, tamanho corporal, peso projetado e GMD como contexto) ou **modelo local TFLite** (offline, se `assets/models/cattle_weight_model.tflite` existir). Resultado: peso, faixa de confiança, escore de condição corporal, observação. Salva em `lotes/{id}/estimativasPeso` ou `estimativasPesoAvulsas`.
 
 ### 4.11 `analise-lote.tsx`
-Seleciona um lote e consolida `historicoMapaTrato`, `leituras`, `parametros` (custo_operacional) e `roteiros`. KPIs: custo diária (média, últimos 5 dias, hoje — ponderados por animais-dia), peso por animal (projetado, entrada, real por consumo, meta de abate), dias de confinamento, GMD previsto por consumo. Gráficos: CMS %PV por dia; consumo de MS e custo por animal/dia. Os gráficos ocupam toda a largura do card sem rolagem horizontal: o espaçamento entre pontos/barras e a densidade dos rótulos do eixo X se ajustam à quantidade de dias (estilo painel de BI).
+Seleciona um lote e consolida `historicoMapaTrato`, `leituras`, `parametros` (custo_operacional — ou o custo operacional do próprio lote, quando informado no cadastro) e `roteiros`. KPIs: custo diária (média, últimos 5 dias, hoje — ponderados por animais-dia), peso por animal (projetado, entrada, real por consumo, meta de abate), dias de confinamento, GMD previsto por consumo. Gráficos: CMS %PV por dia; consumo de MS e custo por animal/dia. Os gráficos ocupam toda a largura do card sem rolagem horizontal: o espaçamento entre pontos/barras e a densidade dos rótulos do eixo X se ajustam à quantidade de dias (estilo painel de BI).
 
 ### 4.12 `relatorio-historico.tsx`
 Tabela dia × lote (`services/relatorioHistoricoLotes.ts`): quantidade, dieta, CMS %PV, GMD calculado, consumo MS/cab, consumo previsto e realizado de MO/cab, faturamento (custo do dia), evolução de peso acumulada. Filtros por lote e por data (um dia). Exporta **.xlsx** do que está filtrado, no layout da planilha de controle ("Lote N", data `d-mmm`, CMS em %, faturamento em R$, filtro no cabeçalho); data, % e R$ são formato de célula — os valores continuam numéricos para o Power BI.
 
 ### 4.13 `resultado-lote.tsx`
-Fechamento dos lotes com embarque (saída **Venda** nas movimentações), no modelo da aba "Pesagens" da planilha de controle — uma linha por lote (`services/resultadoLote.ts` + `utils/resultadoLote.ts`, fórmulas em [02 §18](./02-calculos.md)). Lê `lotes` + `movimentacoes`, `historicoMapaTrato` e `parametros` (`custo_operacional`, `perdas_cocho`).
+Fechamento dos lotes com embarque (saída **Venda** nas movimentações), no modelo da aba "Pesagens" da planilha de controle — uma linha por lote (`services/resultadoLote.ts` + `utils/resultadoLote.ts`, fórmulas em [02 §18](./02-calculos.md)). Lê `lotes` + `movimentacoes`, `historicoMapaTrato` e `parametros` (`custo_operacional`, `perdas_cocho`). O lote com custo operacional próprio no cadastro usa o dele no lugar do parâmetro.
 - **Filtros**: lote, produtor, categoria e raça (seleção múltipla), situação (*Encerrado* / *Parcial* — lote que ainda tem animais) e período do embarque (data final de/até).
 - **Parâmetros** (painel recolhível, não são gravados): rendimento de carcaça na entrada e no abate (machos / fêmeas) e preço de venda da arroba. Valem para o embarque lançado **sem** peso de carcaça ou sem valor da arroba: o embarque com o dado informado (§4.3) usa o real, e o que não tem é **estimado** pelo rendimento e pelo preço do painel. A tabela (coluna *Carcaça*), o detalhe do lote e o Excel dizem se o dado é informado, estimado ou parte de cada. Receita, lucro e margem só aparecem para o lote com valor da arroba (do embarque ou do painel).
 - **Cartões**: consolidado do que está filtrado — animais abatidos, GMD real × GMD pelo consumo, consumo de MS, conversão alimentar, custo da diária e custo da arroba produzida.
 - **Tabela** ordenável por qualquer coluna; tocar em um lote abre o detalhe com todos os indicadores (animais, período e peso, consumo e eficiência, custos, carcaça, financeiro e a lista de embarques).
 - **Exportar Excel**: .xlsx do que está filtrado, com todos os indicadores (valores numéricos, filtro no cabeçalho).
+
+### 4.14 `boitel.tsx` — Boitel (acesso restrito)
+Cobrança e recebimentos dos lotes de modalidade **Boitel** (`services/boitel.ts` + `utils/cobrancaBoitel.ts`, fórmulas em [02 §20](./02-calculos.md)). Tela **restrita** (§1): fica fora do menu de quem não foi liberado, e a própria tela confere `podeAcessar` antes de buscar qualquer dado, porque a guarda de rota do layout só redireciona depois de a tela montar. Lê `lotes` (só os de boitel) + `movimentacoes`, `historicoMapaTrato` (comida), `parametros` (`custo_operacional`) e `boitel` + `recebimentos`.
+- **Lista**: um card por lote (`CardLista`) com animais, diárias, diária cobrada, total devido, recebido e saldo; selos *Diária acordada* e *Quitado*. Filtro Ativos / Inativos e resumo (total devido, recebido, saldo a receber) do que está filtrado. Os valores vão **até ontem** (mesma convenção de diárias do Resultado Lote).
+- **Custos do boitel** (`BoitelCustosModal`): *Custo Boitel* (R$/cab/dia, somado à diária), *Custo Adicional do Lote* (R$/dia do lote inteiro) e *Custo Boitel Acordado* (diária fechada, R$/cab/dia — preenchida, vale no lugar da apurada). O custo operacional aparece só para leitura (vem do cadastro do lote ou do parâmetro da fazenda). Mostra a prévia da cobrança enquanto se digita.
+- **Recebimentos** (`RecebimentosModal`): lançamentos com data, valor e observação — parciais ou o saldo inteiro (atalho *Receber o saldo inteiro*) —, com edição e exclusão; mostra total devido, recebido e saldo a receber (ou *recebido a mais*).
 
 ---
 
@@ -234,6 +244,7 @@ A identidade visual (cor e logo) saiu desta tela: é configurada **por fazenda**
 ### 8.2 `signup.tsx` — Usuários (admin)
 - **Fazendas**: criar/excluir e, pelo ícone de gota em cada fazenda, editar a **identidade visual** (`components/IdentidadeVisual.tsx`): cor primária (paleta) e logo (upload para `fazendas/{id}/config/logo.png`), gravadas nos campos `primaryColor`/`logoUrl` do documento `fazendas/{id}`. Cada fazenda tem seu tema — ex.: patrocinadas pela Sol (laranja + logo Sol), vinculadas à Beeftec (vermelho + logo Beeftec), independentes com cor/logo próprias — e todo usuário que acessar a fazenda, em qualquer aparelho, vê esse tema no menu, nas telas e no card da seleção de fazenda. `ThemeContext` aplica o tema da fazenda selecionada (cache local por fazenda em AsyncStorage; `fazendas/{id}/config/app` é lido só como reserva legada); sem fazenda selecionada (login) usa a cor padrão.
 - Cria usuários no Firebase Auth via app secundário (não desloga o admin) e grava `usuarios/{uid}` com nome, e-mail, tipo (cliente, gestor, tratador, admin), fazendas[], módulos[] e **telas permitidas**: "Todas dos módulos" (grava `telas: null`) ou "Selecionar telas" com checkboxes agrupados por módulo (+ Configurações). Edita/exclui usuários.
+- **Acessos restritos**: para o usuário não admin com o módulo da tela, uma caixa por tela restrita (hoje *Boitel*), gravada em `telasRestritas`. Fica fora da lista de telas comuns — "Todas dos módulos" não a inclui. A lista de usuários mostra os acessos restritos de cada um.
 
 ---
 
@@ -250,6 +261,7 @@ A identidade visual (cor e logo) saiu desta tela: é configurada **por fazenda**
 | `LinhaDoTempo` | Timeline de eventos agrupada por instante |
 | `TarjaProprietario` | Faixa "terceiro/boitel" nos cards de animal |
 | `AgendarEmbarqueModal`, `TransferenciaLoteModal`, `FaturamentoModal` | Operações de lote |
+| `BoitelCustosModal`, `RecebimentosModal` | Tela Boitel: custos de cobrança do lote (com prévia) e lançamento de recebimentos |
 | `QRCodeModal` | QR do veículo (`react-native-qrcode-svg`) |
 | `InsumoLavouraCard` / `FotoEmbalagemModal` | Card do insumo da lavoura (miniatura da embalagem, selo de situação, saldo em destaque; exporta `APARENCIA_SITUACAO`) e a foto em tela cheia |
 | `InsumoLavouraFormModal`, `LancamentoLavouraModal`, `BotoesLancamentoLavoura` | Cadastro do insumo com foto; formulário de entrada/aplicação/saída com vários produtos; atalhos de lançamento (exporta `APARENCIA_TIPO_MOVIMENTACAO`) |

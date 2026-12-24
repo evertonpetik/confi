@@ -20,6 +20,8 @@ export type LoteComEmbarque = {
   produtor: string;
   categoria: string;
   raca: string;
+  /** Custo operacional do cadastro do lote (R$/cab/dia); `null` = parâmetro da fazenda. */
+  custoOperacional: number | null;
   movimentacoes: MovimentacaoResultado[];
   dias: DiaResultadoLote[];
 };
@@ -73,6 +75,7 @@ export async function buscarDadosResultadoLotes(
       produtor: d.produtor ?? "",
       categoria: d.categoria ?? "",
       raca: d.raca ?? "",
+      custoOperacional: typeof d.custoOperacional === "number" ? d.custoOperacional : null,
       movimentacoes,
       dias: [],
     });

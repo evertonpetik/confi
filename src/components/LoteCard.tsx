@@ -1,5 +1,6 @@
 import { CardIndicador, CardLista, CardSelo } from "@/components/CardLista";
 import { useTheme } from "@/contexts/ThemeContext";
+import { ModalidadeLote, modalidadeDoLote } from "@/utils/cobrancaBoitel";
 
 export type Movimentacao = {
   id: string;
@@ -30,6 +31,10 @@ export type Lote = {
   piqueteId: string;
   piqueteNome: string;
   pesoAbate?: number;
+  /** Ausente = gado próprio (lotes cadastrados antes da modalidade existir). */
+  modalidade?: ModalidadeLote;
+  /** R$/cab/dia. `null`/ausente = vale o parâmetro `custo_operacional` da fazenda. */
+  custoOperacional?: number | null;
   movimentacoes: Movimentacao[];
 };
 
@@ -137,6 +142,9 @@ export function LoteCard({
       ? { texto: "Ativo", cor: "#2E7D32", fundo: "#E8F5E9" }
       : { texto: "Inativo", cor: "#C62828", fundo: "#FFEBEE" },
   ];
+  if (modalidadeDoLote(lote.modalidade) === "boitel") {
+    selos.push({ texto: "Boitel", cor: "#1565C0", fundo: "#E3F2FD" });
+  }
   if (embarqueAgendado) {
     selos.push({
       texto: `Embarque ${formatDataBr(embarqueAgendado.data)} · ${embarqueAgendado.quantidade}`,

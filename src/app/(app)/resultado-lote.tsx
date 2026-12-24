@@ -628,7 +628,8 @@ export default function ResultadoLote() {
             </Text>
             <Text style={styles.parametrosNota}>
               Do cadastro de parâmetros: custo operacional de {moeda(dados?.custoOperacional ?? 0)} por
-              cabeça/dia e perdas de cocho de {pct(dados?.perdasCocho ?? 0, 1)}.
+              cabeça/dia e perdas de cocho de {pct(dados?.perdasCocho ?? 0, 1)}. O lote com custo
+              operacional próprio no cadastro usa o dele.
             </Text>
           </View>
         )}

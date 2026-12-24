@@ -44,6 +44,18 @@ export function calcQtdNaData(movs: MovimentacaoLote[], data: string): number {
   }, 0);
 }
 
+/**
+ * Custo operacional que vale para o lote (R$/cab/dia): o informado no cadastro
+ * do lote ou, sem ele, o parâmetro `custo_operacional` da fazenda. Zero no lote
+ * é um valor válido (lote sem custo operacional), não "sem valor".
+ */
+export function custoOperacionalDoLote(valorDoLote: unknown, parametro: number): number {
+  if (typeof valorDoLote === "number" && Number.isFinite(valorDoLote) && valorDoLote >= 0) {
+    return valorDoLote;
+  }
+  return Number.isFinite(parametro) && parametro > 0 ? parametro : 0;
+}
+
 export function calcPesoMedio(movs: MovimentacaoLote[], gmd: number): number {
   const qtd = calcQtdAtual(movs);
   if (qtd <= 0) return 0;

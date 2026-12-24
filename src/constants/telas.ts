@@ -8,6 +8,11 @@
  *
  * Telas internas (detalhe do animal, fechamento de processo…) não aparecem na
  * seleção: ficam liberadas junto com a tela "pai" que leva até elas.
+ *
+ * Telas restritas (`restrita`) ficam fora dessa regra: não entram em "todas as
+ * telas do módulo" e só abrem para o admin ou para quem tiver a rota em
+ * `usuarios.{uid}.telasRestritas` — é o caso do Boitel, que mostra valores
+ * cobrados e recebidos.
  */
 import type { Feather } from "@expo/vector-icons";
 import type { ModuloId } from "@/contexts/AuthContext";
@@ -25,6 +30,8 @@ export type TelaDef = {
   selecionavel?: boolean;
   /** Telas que, quando liberadas, liberam esta também (rotas internas). */
   pais?: string[];
+  /** Só abre para o admin ou para quem tiver a rota em `telasRestritas`. */
+  restrita?: boolean;
 };
 
 export const TELAS: TelaDef[] = [
@@ -32,6 +39,7 @@ export const TELAS: TelaDef[] = [
   { route: "home", label: "Dashboard", modulo: "iconfi", icon: "home" },
   { route: "produtores", label: "Produtores", modulo: "iconfi", icon: "users" },
   { route: "lotes", label: "Lotes", modulo: "iconfi", icon: "trello" },
+  { route: "boitel", label: "Boitel", modulo: "iconfi", icon: "credit-card", restrita: true },
   { route: "leitura", label: "Leitura de Cocho", modulo: "iconfi", icon: "trending-up" },
   { route: "insumos", label: "Insumos", modulo: "iconfi", icon: "feather" },
   { route: "dietas", label: "Dietas", modulo: "iconfi", icon: "clipboard" },
@@ -87,6 +95,8 @@ export type PerfilAcesso = {
   modulos?: ModuloId[];
   /** Lista de rotas liberadas. Ausente, null ou vazia = todas as telas dos módulos. */
   telas?: string[] | null;
+  /** Rotas restritas liberadas para o usuário. Ausente, null ou vazia = nenhuma. */
+  telasRestritas?: string[] | null;
 };
 
 export function telaPorRota(route: string): TelaDef | undefined {
@@ -96,8 +106,16 @@ export function telaPorRota(route: string): TelaDef | undefined {
 /** Telas que um admin pode marcar para um usuário com os módulos informados. */
 export function telasSelecionaveis(modulos: ModuloId[]): TelaDef[] {
   return TELAS.filter(
-    (t) => t.selecionavel !== false && (t.modulo === "comum" || modulos.includes(t.modulo))
+    (t) =>
+      t.selecionavel !== false &&
+      !t.restrita &&
+      (t.modulo === "comum" || modulos.includes(t.modulo))
   );
+}
+
+/** Telas restritas que um admin pode liberar para um usuário com os módulos informados. */
+export function telasRestritasDosModulos(modulos: ModuloId[]): TelaDef[] {
+  return TELAS.filter((t) => t.restrita && (t.modulo === "comum" || modulos.includes(t.modulo)));
 }
 
 /** Rotas de um módulo (inclusive internas) mais as comuns — o universo que o drawer conhece. */
@@ -116,6 +134,7 @@ export function podeAcessar(perfil: PerfilAcesso | null | undefined, route: stri
   const def = telaPorRota(route);
   if (!def) return true; // rota fora do catálogo: não bloqueia
   if (def.modulo !== "comum" && perfil.modulos && !perfil.modulos.includes(def.modulo)) return false;
+  if (def.restrita) return (perfil.telasRestritas ?? []).includes(route);
   if (!temRestricaoDeTelas(perfil)) return true;
   const telas = perfil.telas!;
   if (telas.includes(route)) return true;

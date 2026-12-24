@@ -5,7 +5,7 @@
  *
  * As letras entre parênteses nos comentários são as colunas da aba "Pesagens".
  */
-import { calcQtdNaData } from "@/utils/loteCalcCore";
+import { calcQtdNaData, custoOperacionalDoLote } from "@/utils/loteCalcCore";
 
 export type MovimentacaoResultado = {
   evento: "Entrada" | "Saida";
@@ -371,7 +371,12 @@ export function montarDiasPorLote(
  * (saída "Venda") — sem peso de saída não há resultado a apurar.
  */
 export function calcularResultadoLote(
-  lote: { categoria: string; movimentacoes: MovimentacaoResultado[] },
+  lote: {
+    categoria: string;
+    movimentacoes: MovimentacaoResultado[];
+    /** Custo operacional do cadastro do lote (R$/cab/dia); sem ele vale `params.custoOperacional`. */
+    custoOperacional?: number | null;
+  },
   dias: DiaResultadoLote[],
   params: ParametrosResultadoLote
 ): ResultadoLote | null {
@@ -426,7 +431,7 @@ export function calcularResultadoLote(
 
   // Custos
   const custoAlimentar = dias.reduce((a, d) => a + d.custo, 0);
-  const custoOperacional = diarias * Math.max(0, params.custoOperacional);
+  const custoOperacional = diarias * custoOperacionalDoLote(lote.custoOperacional, params.custoOperacional);
   const custoTotal = custoAlimentar + custoOperacional;
   // Custo por cabeça abatida: o custo do lote na proporção das diárias dos
   // abatidos e dos mortos. Quem saiu por outro motivo ou ainda está no lote

@@ -417,7 +417,7 @@ Validações: soma dos percentuais = 100 (± 0,01); NDT entre 0 e 100.
 
 ## 8. Análise de lote (`analise-lote.tsx`)
 
-Com `dailyData` = dias de `historicoMapaTrato` em que o lote tem `custoPorLote` ou `msPorLote`, `cabecas_d` = animais do lote no dia (`loteCalcCore.ts::calcQtdNaData`, movimentações com data ≤ dia) e `custoOperacional` = parâmetro `custo_operacional` (R$/cab/dia). Todas as médias por cabeça são **ponderadas por animais-dia** — o lote muda de tamanho ao longo do período, e dividir pela quantidade atual distorceria o passado (ex.: lote que entrou com 120 e hoje tem 42).
+Com `dailyData` = dias de `historicoMapaTrato` em que o lote tem `custoPorLote` ou `msPorLote`, `cabecas_d` = animais do lote no dia (`loteCalcCore.ts::calcQtdNaData`, movimentações com data ≤ dia) e `custoOperacional` = custo operacional do lote (R$/cab/dia) — o informado no cadastro do lote ou, sem ele, o parâmetro `custo_operacional` (`loteCalcCore.ts::custoOperacionalDoLote`; zero no lote é valor, não ausência). Todas as médias por cabeça são **ponderadas por animais-dia** — o lote muda de tamanho ao longo do período, e dividir pela quantidade atual distorceria o passado (ex.: lote que entrou com 120 e hoje tem 42).
 ```
 dias válidos      = custoLote_d > 0 e cabecas_d > 0
 custoDiaMedia     = Σ custoLote_d / Σ cabecas_d + custoOperacional
@@ -662,7 +662,8 @@ realizadoPrevisto      = Σ MO realizada / Σ MO prevista      (dias com as duas
 ### 18.4 Custos
 ```
 custoAlimentar     (X)  = Σ custoPorLote do lote (todos os dias)
-custoOperacional   (Y)  = diarias × parâmetro custo_operacional
+custoOperacional   (Y)  = diarias × custo operacional do lote
+                          (o do cadastro do lote; sem ele, o parâmetro custo_operacional)
 custoDiaria        (Z)  = (custoAlimentar + custoOperacional) / diarias
 custoDiariaAlimento(AA) = custoAlimentar / diarias
 custoCab           (AC) = custoTotal × (1 − diariasDeOutros / diarias) / abatidos
@@ -740,3 +741,35 @@ falta          = quantidade − (saldoAtual + quantidadeJaLancada)     (faltaEmE
 dosePorHectare = quantidade / areaHa                                 (null sem área)
 ```
 `quantidadeJaLancada` é a quantidade original da movimentação em edição, devolvida ao saldo antes de comparar. `validarLancamento` exige data, ao menos um produto com quantidade > 0, sem produto repetido, talhão na aplicação e motivo na saída; valor unitário e área, quando digitados, precisam ser maiores que zero. `parseNumero` aceita o formato brasileiro (`1.234,5` → 1234,5).
+
+---
+
+## 20. Cobrança do boitel (`utils/cobrancaBoitel.ts`)
+
+Quanto o dono dos animais deve pelo período do lote de modalidade Boitel no confinamento, e quanto falta receber. Verificado por `scripts/verificar-boitel.ts` (`npm run verificar:boitel`), que também cobre o acesso restrito à tela.
+
+### 20.1 Permanência (`calcularPermanencia`)
+Mesma convenção de diárias do Resultado Lote (§18.1): cada animal conta do dia em que entra até a véspera do dia em que sai; com saldo no lote, conta até hoje (**hoje não entra** — a cobrança vai até ontem).
+```
+diarias        = Σ animais no lote × dias de cada intervalo entre movimentações     (animais-dia)
+diasComAnimais = Σ dias dos intervalos em que o lote tinha ao menos um animal
+animais        = saldo atual
+```
+
+### 20.2 Cobrança (`calcularCobrancaBoitel`)
+```
+alimentacao   = Σ custoPorLote do lote      (comida — o mesmo custo alimentar do Faturamento e do Resultado Lote)
+operacional   = diarias × custo operacional do lote      (cadastro do lote; sem ele, parâmetro custo_operacional)
+boitel        = diarias × custoBoitel
+diariaApurada = (alimentacao + operacional + boitel) / diarias                       (R$/cab/dia)
+
+valorDiarias  = diarias × custoBoitelAcordado          se a diária acordada foi informada (> 0)
+                alimentacao + operacional + boitel     caso contrário
+adicional     = diasComAnimais × custoAdicionalDia     (R$/dia do lote inteiro, independe da quantidade de animais)
+total         = valorDiarias + adicional
+recebido      = Σ recebimentos
+saldo         = total − recebido                       (negativo = recebido a mais)
+```
+A diária acordada substitui a diária apurada inteira (comida + operacional + boitel); o **adicional soma por fora** nos dois casos. `estaQuitado`: `total > 0` e `saldo < 0,005` (abaixo de meio centavo é resto de arredondamento).
+
+`lerValorDigitado` aceita o formato brasileiro (`1.234,50`, `2,50`, `R$ 3,00`) e devolve `null` para campo vazio e `NaN` para texto inválido; `formatarMoeda` e `valorParaCampo` fazem o caminho de volta.

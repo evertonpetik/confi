@@ -6,7 +6,7 @@ import { IdentidadeVisual } from "@/components/IdentidadeVisual";
 import { Input } from "@/components/Input";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { ALL_MODULOS, Fazenda, ModuloId, TipoUsuario, TIPOS_USUARIO, useAuth } from "@/contexts/AuthContext";
-import { MODULO_LABEL, telasSelecionaveis } from "@/constants/telas";
+import { MODULO_LABEL, telasRestritasDosModulos, telasSelecionaveis } from "@/constants/telas";
 import { useProgresso } from "@/hooks/useProgresso";
 import { useResponsive } from "@/hooks/useResponsive";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -46,6 +46,8 @@ type Usuario = {
   modulos: ModuloId[];
   /** Rotas liberadas; null/ausente = todas as telas dos módulos. */
   telas?: string[] | null;
+  /** Rotas restritas liberadas (ex.: "boitel"); ausente = nenhuma. */
+  telasRestritas?: string[] | null;
 };
 
 const TIPO_LABEL: Record<TipoUsuario, string> = {
@@ -76,6 +78,8 @@ export default function Signup() {
   // Restrição de telas: desligada = todas as telas dos módulos (telas = null)
   const [formRestringirTelas, setFormRestringirTelas] = useState(false);
   const [formTelas, setFormTelas] = useState<string[]>([]);
+  // Telas restritas (Boitel…): só abrem para quem for marcado aqui
+  const [formTelasRestritas, setFormTelasRestritas] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const progressoSalvar = useProgresso();
 
@@ -143,6 +147,7 @@ export default function Signup() {
     setFormModulos([]);
     setFormRestringirTelas(false);
     setFormTelas([]);
+    setFormTelasRestritas([]);
     setUserModalVisible(true);
   }
 
@@ -157,13 +162,15 @@ export default function Signup() {
     const restrito = Array.isArray(user.telas) && user.telas.length > 0;
     setFormRestringirTelas(restrito);
     setFormTelas(restrito ? user.telas! : []);
+    setFormTelasRestritas(Array.isArray(user.telasRestritas) ? user.telasRestritas : []);
     setUserModalVisible(true);
   }
 
   /** Payload de acesso gravado em usuarios/{uid}. Admin nunca tem restrição. */
   function dadosAcesso() {
     const telas = formTipo !== "admin" && formRestringirTelas && formTelas.length > 0 ? formTelas : null;
-    return { tipo: formTipo, fazendas: formFazendas, modulos: formModulos, telas };
+    const telasRestritas = formTipo !== "admin" ? formTelasRestritas : [];
+    return { tipo: formTipo, fazendas: formFazendas, modulos: formModulos, telas, telasRestritas };
   }
 
   async function handleSaveUser() {
@@ -250,10 +257,18 @@ export default function Signup() {
     // Tirar um módulo tira também as telas dele da seleção
     const permitidas = new Set(telasSelecionaveis(proximos).map((t) => t.route));
     setFormTelas((prev) => prev.filter((r) => permitidas.has(r)));
+    const restritas = new Set(telasRestritasDosModulos(proximos).map((t) => t.route));
+    setFormTelasRestritas((prev) => prev.filter((r) => restritas.has(r)));
   }
 
   function toggleTela(route: string) {
     setFormTelas((prev) =>
+      prev.includes(route) ? prev.filter((r) => r !== route) : [...prev, route]
+    );
+  }
+
+  function toggleTelaRestrita(route: string) {
+    setFormTelasRestritas((prev) =>
       prev.includes(route) ? prev.filter((r) => r !== route) : [...prev, route]
     );
   }
@@ -477,6 +492,14 @@ export default function Signup() {
                                 ? `${u.telas.length} selecionada(s)`
                                 : "todas dos módulos"}
                           </Text>
+                          {u.tipo !== "admin" && Array.isArray(u.telasRestritas) && u.telasRestritas.length > 0 && (
+                            <Text style={styles.itemDetail}>
+                              Acessos restritos:{" "}
+                              {u.telasRestritas
+                                .map((r) => telasRestritasDosModulos(ALL_MODULOS).find((t) => t.route === r)?.label ?? r)
+                                .join(", ")}
+                            </Text>
+                          )}
                         </View>
                         <View style={{ flexDirection: "row", gap: 12 }}>
                           <TouchableOpacity
@@ -710,6 +733,30 @@ export default function Signup() {
                           Nenhuma tela marcada — ao salvar, o usuário terá acesso a todas as telas dos módulos.
                         </Text>
                       )}
+                    </>
+                  )}
+
+                  {/* Telas restritas: fora de "todas dos módulos", liberadas uma a uma */}
+                  {formTipo !== "admin" && telasRestritasDosModulos(formModulos).length > 0 && (
+                    <>
+                      <Text style={styles.label}>Acessos restritos</Text>
+                      <Text style={[styles.itemDetail, { marginTop: 0 }]}>
+                        Telas com dados financeiros. Só abrem para quem for marcado aqui (o admin sempre vê).
+                      </Text>
+                      {telasRestritasDosModulos(formModulos).map((t) => {
+                        const marcado = formTelasRestritas.includes(t.route);
+                        return (
+                          <TouchableOpacity
+                            key={t.route}
+                            style={styles.checkRow}
+                            activeOpacity={0.7}
+                            onPress={() => toggleTelaRestrita(t.route)}
+                          >
+                            <Feather name={marcado ? "check-square" : "square"} size={18} color={marcado ? primaryColor : "#999"} />
+                            <Text style={styles.checkLabel}>{t.label}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </>
                   )}
 

@@ -13,7 +13,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useProgresso } from "@/hooks/useProgresso";
 import { useResponsive } from "@/hooks/useResponsive";
 import { getCollection } from "@/services/firestoreService";
-import { calcQtdNaData } from "@/utils/loteCalcCore";
+import { calcQtdNaData, custoOperacionalDoLote } from "@/utils/loteCalcCore";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
@@ -131,12 +131,12 @@ export default function AnaliseLote() {
           getCollection("roteiros"),
         ]);
 
-      // Custo operacional
+      // Custo operacional: o do cadastro do lote ou, sem ele, o parâmetro da fazenda
       const custoOpDoc = parametrosSnap.docs.find(
         (d) => d.data().descricao === "custo_operacional"
       );
       const custoOp = custoOpDoc ? Number(custoOpDoc.data().valor) : 0;
-      setCustoOperacional(custoOp);
+      setCustoOperacional(custoOperacionalDoLote(lote.custoOperacional, custoOp));
 
       // Historico filtrado pelo lote
       const daily: DailyData[] = [];
