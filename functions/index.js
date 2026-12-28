@@ -543,3 +543,9 @@ exports.bqParametros = espelharNoBigQuery(
   "fazendas/{fazendaId}/parametros/{parametroId}",
   "parametros"
 );
+// Leituras de cocho e roteiros (dieta de cada piquete): também para a view `lotes`.
+exports.bqLotesLeituras = espelharNoBigQuery(
+  "fazendas/{fazendaId}/lotes/{loteId}/leituras/{leituraId}",
+  "lotes_leituras"
+);
+exports.bqRoteiros = espelharNoBigQuery("fazendas/{fazendaId}/roteiros/{roteiroId}", "roteiros");

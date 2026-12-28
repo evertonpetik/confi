@@ -51,6 +51,12 @@ const COLECOES = [
     caminho: /^fazendas\/[^/]+\/boitel\/[^/]+\/recebimentos\/[^/]+$/,
   },
   { tabela: "parametros", grupo: "parametros", caminho: /^fazendas\/[^/]+\/parametros\/[^/]+$/ },
+  {
+    tabela: "lotes_leituras",
+    grupo: "leituras",
+    caminho: /^fazendas\/[^/]+\/lotes\/[^/]+\/leituras\/[^/]+$/,
+  },
+  { tabela: "roteiros", grupo: "roteiros", caminho: /^fazendas\/[^/]+\/roteiros\/[^/]+$/ },
 ];
 
 async function main() {

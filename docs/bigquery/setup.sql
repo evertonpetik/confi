@@ -84,3 +84,23 @@ SELECT document_path, timestamp, operation, data
 FROM `confi-5c988.confi.parametros_raw_changelog`
 QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
   AND operation != 'DELETE';
+
+-- fazendas/{fazendaId}/lotes/{loteId}/leituras/{leituraId}
+CREATE TABLE IF NOT EXISTS `confi-5c988.confi.lotes_leituras_raw_changelog`
+LIKE `confi-5c988.confi.fazendas_raw_changelog`;
+
+CREATE OR REPLACE VIEW `confi-5c988.confi.lotes_leituras_raw_latest` AS
+SELECT document_path, timestamp, operation, data
+FROM `confi-5c988.confi.lotes_leituras_raw_changelog`
+QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
+  AND operation != 'DELETE';
+
+-- fazendas/{fazendaId}/roteiros/{roteiroId}
+CREATE TABLE IF NOT EXISTS `confi-5c988.confi.roteiros_raw_changelog`
+LIKE `confi-5c988.confi.fazendas_raw_changelog`;
+
+CREATE OR REPLACE VIEW `confi-5c988.confi.roteiros_raw_latest` AS
+SELECT document_path, timestamp, operation, data
+FROM `confi-5c988.confi.roteiros_raw_changelog`
+QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
+  AND operation != 'DELETE';
