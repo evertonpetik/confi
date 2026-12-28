@@ -4,9 +4,10 @@
  * Sem dependência de React Native nem do Firestore.
  *
  * A diária por cabeça soma três parcelas: a comida (custo alimentar do
- * Faturamento), o custo operacional e o custo boitel. A diária acordada, quando
- * informada, vale no lugar dessa soma. O custo adicional é do lote inteiro, por
- * dia, e entra por fora da diária.
+ * Faturamento), o custo operacional e o custo boitel. O custo adicional é do
+ * lote inteiro, por dia, e entra por fora da diária. O custo boitel acordado é a
+ * parcela do custo boitel combinada como diária do boitel: é só informação (vai
+ * para o dashboard) e não muda o valor cobrado.
  */
 
 export type ModalidadeLote = "proprio" | "boitel";
@@ -34,7 +35,7 @@ export type CustosBoitel = {
   custoBoitel: number;
   /** Custo adicional do lote inteiro (R$/dia), independente da quantidade de animais. */
   custoAdicionalDia: number;
-  /** Diária fechada com o dono (R$/cab/dia); maior que zero, vale no lugar da apurada. */
+  /** Parcela acordada do custo boitel (R$/cab/dia); informativa, fora da cobrança. */
   custoBoitelAcordado: number;
 };
 
@@ -55,12 +56,10 @@ export type CobrancaBoitel = {
   adicional: number;
   /** (comida + operacional + boitel) ÷ diárias (R$/cab/dia). */
   diariaApurada: number;
-  /** Diária que vale para a cobrança: a acordada ou, sem ela, a apurada. */
-  diariaCobrada: number;
-  /** A cobrança usa a diária acordada. */
-  acordada: boolean;
-  /** Valor das diárias (R$): diárias × acordada, ou comida + operacional + boitel. */
+  /** Valor das diárias (R$): comida + operacional + boitel. */
   valorDiarias: number;
+  /** diárias × custo boitel acordado (R$); informativo, já contido em `boitel`. */
+  boitelAcordado: number;
   /** Valor das diárias + adicional (R$). */
   total: number;
   recebido: number;
@@ -127,11 +126,8 @@ export function calcularCobrancaBoitel(
   const boitel = diariasValidas * positivo(custos.custoBoitel);
   const adicional = diasComAnimais * positivo(custos.custoAdicionalDia);
 
-  const apurado = alimentacao + operacional + boitel;
-  const diariaApurada = diariasValidas > 0 ? apurado / diariasValidas : 0;
-  const diariaAcordada = positivo(custos.custoBoitelAcordado);
-  const acordada = diariaAcordada > 0;
-  const valorDiarias = acordada ? diariasValidas * diariaAcordada : apurado;
+  const valorDiarias = alimentacao + operacional + boitel;
+  const diariaApurada = diariasValidas > 0 ? valorDiarias / diariasValidas : 0;
   const total = valorDiarias + adicional;
   const totalRecebido = Number.isFinite(recebido) ? recebido : 0;
 
@@ -144,9 +140,8 @@ export function calcularCobrancaBoitel(
     boitel,
     adicional,
     diariaApurada,
-    diariaCobrada: acordada ? diariaAcordada : diariaApurada,
-    acordada,
     valorDiarias,
+    boitelAcordado: diariasValidas * positivo(custos.custoBoitelAcordado),
     total,
     recebido: totalRecebido,
     saldo: total - totalRecebido,

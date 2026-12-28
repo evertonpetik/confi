@@ -487,7 +487,8 @@ const bigquery = new BigQuery();
  * Grava cada criação/alteração/exclusão do documento como uma linha em
  * `<tabela>_raw_changelog`. O estado atual de cada documento sai da view
  * `<tabela>_raw_latest` (docs/bigquery/setup.sql), e o Relatório Histórico
- * da view `relatorio_historico` (docs/bigquery/relatorio-historico.sql).
+ * da view `relatorio_historico` (docs/bigquery/relatorio-historico.sql) e os
+ * dados por lote da view `lotes` (docs/bigquery/lotes.sql).
  *
  * Os documentos que já existiam antes do deploy entram pelo
  * scripts/bigquery-backfill.js.
@@ -530,4 +531,15 @@ exports.bqLotesMovimentacoes = espelharNoBigQuery(
 exports.bqHistoricoMapaTrato = espelharNoBigQuery(
   "fazendas/{fazendaId}/historicoMapaTrato/{historicoId}",
   "historico_mapa_trato"
+);
+// Custos de cobrança e recebimentos do boitel + parâmetros da fazenda (custo
+// operacional padrão): alimentam a view `lotes` (docs/bigquery/lotes.sql).
+exports.bqBoitel = espelharNoBigQuery("fazendas/{fazendaId}/boitel/{loteId}", "boitel");
+exports.bqBoitelRecebimentos = espelharNoBigQuery(
+  "fazendas/{fazendaId}/boitel/{loteId}/recebimentos/{recebimentoId}",
+  "boitel_recebimentos"
+);
+exports.bqParametros = espelharNoBigQuery(
+  "fazendas/{fazendaId}/parametros/{parametroId}",
+  "parametros"
 );

@@ -10,9 +10,10 @@
  * Rodar (credencial em GOOGLE_APPLICATION_CREDENTIALS ou `gcloud auth
  * application-default login`):
  *
- *   node scripts/bigquery-backfill.js <pasta-de-saida>
+ *   node scripts/bigquery-backfill.js <pasta-de-saida> [tabela ...]
  *
- * e carregar cada arquivo gerado:
+ * (sem tabelas, exporta todas; com elas, só as citadas — ex.: `boitel
+ * boitel_recebimentos parametros`) e carregar cada arquivo gerado:
  *
  *   bq load --location=US --source_format=NEWLINE_DELIMITED_JSON \
  *     confi.<tabela>_raw_changelog <pasta-de-saida>/<tabela>.ndjson
@@ -43,12 +44,24 @@ const COLECOES = [
     grupo: "historicoMapaTrato",
     caminho: /^fazendas\/[^/]+\/historicoMapaTrato\/[^/]+$/,
   },
+  { tabela: "boitel", grupo: "boitel", caminho: /^fazendas\/[^/]+\/boitel\/[^/]+$/ },
+  {
+    tabela: "boitel_recebimentos",
+    grupo: "recebimentos",
+    caminho: /^fazendas\/[^/]+\/boitel\/[^/]+\/recebimentos\/[^/]+$/,
+  },
+  { tabela: "parametros", grupo: "parametros", caminho: /^fazendas\/[^/]+\/parametros\/[^/]+$/ },
 ];
 
 async function main() {
-  const saida = process.argv[2];
+  const [saida, ...tabelas] = process.argv.slice(2);
   if (!saida) {
-    console.error("Uso: node scripts/bigquery-backfill.js <pasta-de-saida>");
+    console.error("Uso: node scripts/bigquery-backfill.js <pasta-de-saida> [tabela ...]");
+    process.exit(1);
+  }
+  const desconhecidas = tabelas.filter((t) => !COLECOES.some((c) => c.tabela === t));
+  if (desconhecidas.length) {
+    console.error(`Tabela desconhecida: ${desconhecidas.join(", ")}`);
     process.exit(1);
   }
   fs.mkdirSync(saida, { recursive: true });
@@ -57,6 +70,7 @@ async function main() {
   const db = getFirestore();
 
   for (const { tabela, grupo, caminho } of COLECOES) {
+    if (tabelas.length && !tabelas.includes(tabela)) continue;
     const snap = await db.collectionGroup(grupo).get();
     const linhas = snap.docs
       .filter((d) => caminho.test(d.ref.path))

@@ -54,3 +54,33 @@ SELECT document_path, timestamp, operation, data
 FROM `confi-5c988.confi.historico_mapa_trato_raw_changelog`
 QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
   AND operation != 'DELETE';
+
+-- fazendas/{fazendaId}/boitel/{loteId}
+CREATE TABLE IF NOT EXISTS `confi-5c988.confi.boitel_raw_changelog`
+LIKE `confi-5c988.confi.fazendas_raw_changelog`;
+
+CREATE OR REPLACE VIEW `confi-5c988.confi.boitel_raw_latest` AS
+SELECT document_path, timestamp, operation, data
+FROM `confi-5c988.confi.boitel_raw_changelog`
+QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
+  AND operation != 'DELETE';
+
+-- fazendas/{fazendaId}/boitel/{loteId}/recebimentos/{recebimentoId}
+CREATE TABLE IF NOT EXISTS `confi-5c988.confi.boitel_recebimentos_raw_changelog`
+LIKE `confi-5c988.confi.fazendas_raw_changelog`;
+
+CREATE OR REPLACE VIEW `confi-5c988.confi.boitel_recebimentos_raw_latest` AS
+SELECT document_path, timestamp, operation, data
+FROM `confi-5c988.confi.boitel_recebimentos_raw_changelog`
+QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
+  AND operation != 'DELETE';
+
+-- fazendas/{fazendaId}/parametros/{parametroId}
+CREATE TABLE IF NOT EXISTS `confi-5c988.confi.parametros_raw_changelog`
+LIKE `confi-5c988.confi.fazendas_raw_changelog`;
+
+CREATE OR REPLACE VIEW `confi-5c988.confi.parametros_raw_latest` AS
+SELECT document_path, timestamp, operation, data
+FROM `confi-5c988.confi.parametros_raw_changelog`
+QUALIFY ROW_NUMBER() OVER (PARTITION BY document_path ORDER BY timestamp DESC) = 1
+  AND operation != 'DELETE';

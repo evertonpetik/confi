@@ -113,13 +113,12 @@ export default function Boitel() {
         ? { texto: "Ativo", cor: "#2E7D32", fundo: "#E8F5E9" }
         : { texto: "Inativo", cor: "#C62828", fundo: "#FFEBEE" },
     ];
-    if (c.acordada) selos.push({ texto: "Diária acordada", cor: "#1565C0", fundo: "#E3F2FD" });
     if (quitado) selos.push({ texto: "Quitado", cor: "#2E7D32", fundo: "#E8F5E9", icone: "check" });
 
     const indicadores: CardIndicador[] = [
       { rotulo: "Animais", valor: String(c.animais), largura: 60 },
       { rotulo: "Diárias", valor: String(c.diarias), largura: 64 },
-      { rotulo: "Diária", valor: c.diarias > 0 ? formatarMoeda(c.diariaCobrada) : "-", largura: 84 },
+      { rotulo: "Diária", valor: c.diarias > 0 ? formatarMoeda(c.diariaApurada) : "-", largura: 84 },
       { rotulo: "Total devido", valor: formatarMoeda(c.total), largura: 112 },
       { rotulo: "Recebido", valor: formatarMoeda(c.recebido), largura: 112 },
       {

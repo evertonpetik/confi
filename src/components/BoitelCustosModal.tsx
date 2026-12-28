@@ -104,12 +104,6 @@ export function BoitelCustosModal({ visible, lote, onSave, onClose }: BoitelCust
     },
     { rotulo: "Diária apurada (por cabeça/dia)", valor: formatarMoeda(previa.diariaApurada) },
   ];
-  if (previa.acordada) {
-    linhasPrevia.push({
-      rotulo: `Diárias pela acordada (${previa.diarias} × ${formatarMoeda(previa.diariaCobrada)})`,
-      valor: formatarMoeda(previa.valorDiarias),
-    });
-  }
   if (previa.adicional > 0) {
     linhasPrevia.push({
       rotulo: `Adicional do lote (${previa.diasComAnimais} dias × ${formatarMoeda(custoAdicionalDia || 0)})`,
@@ -117,6 +111,12 @@ export function BoitelCustosModal({ visible, lote, onSave, onClose }: BoitelCust
     });
   }
   linhasPrevia.push({ rotulo: "Total devido até hoje", valor: formatarMoeda(previa.total), destaque: true });
+  if (previa.boitelAcordado > 0) {
+    linhasPrevia.push({
+      rotulo: `Boitel acordado, já no total (${previa.diarias} diárias × ${formatarMoeda(custoBoitelAcordado || 0)})`,
+      valor: formatarMoeda(previa.boitelAcordado),
+    });
+  }
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -174,13 +174,14 @@ export function BoitelCustosModal({ visible, lote, onSave, onClose }: BoitelCust
 
                 <Text style={styles.label}>Custo Boitel Acordado (R$/cab/dia)</Text>
                 <Input
-                  placeholder="Em branco, cobra a diária apurada"
+                  placeholder="Ex: 3,00"
                   value={form.custoBoitelAcordado}
                   onChangeText={(v) => setForm((p) => ({ ...p, custoBoitelAcordado: v }))}
                   keyboardType="decimal-pad"
                 />
                 <Text style={styles.hint}>
-                  Diária fechada com o dono dos animais. Preenchida, vale no lugar da diária apurada.
+                  Parcela do custo boitel combinada como diária do boitel. Só informação para o
+                  dashboard: não muda o valor cobrado.
                 </Text>
 
                 <Text style={styles.previaTitulo}>Prévia da cobrança</Text>

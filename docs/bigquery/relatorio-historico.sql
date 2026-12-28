@@ -6,9 +6,13 @@
 -- Retorna só a fazenda zumNVjjrlKxidHRPHjVv (filtro no CTE `historico`); para
 -- outra fazenda, troque o id ali — o espelho no BigQuery tem todas.
 --
--- Lê as views *_raw_latest criadas por docs/bigquery/setup.sql.
+-- Lê as views *_raw_latest criadas por docs/bigquery/setup.sql e a view `lotes`
+-- (docs/bigquery/lotes.sql), de onde vêm as colunas do lote no fim da lista:
+-- produtor, status, modalidade e os custos de cobrança do boitel. Elas se
+-- repetem em todas as linhas do lote; `recebimento_lote` é o total recebido do
+-- lote e não pode ser somado entre os dias (use a view `lotes` ou MAX).
 --
--- Rodar (é seguro repetir):
+-- Rodar (é seguro repetir), depois de docs/bigquery/lotes.sql:
 --   bq query --use_legacy_sql=false --location=US < docs/bigquery/relatorio-historico.sql
 
 CREATE OR REPLACE VIEW `confi-5c988.confi.relatorio_historico` AS
@@ -146,10 +150,21 @@ SELECT
     PARTITION BY e.fazenda_id, e.lote_id
     ORDER BY e.data, e.document_path
     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-  ) AS evolucao_peso
+  ) AS evolucao_peso,
+  -- dados do lote (view `lotes`), iguais em todas as linhas do lote
+  c.produtor,
+  c.status,
+  c.modalidade,
+  c.custo_operacional, -- R$/cab/dia
+  c.custo_boitel, -- R$/cab/dia
+  c.custo_adicional_dia, -- R$/dia do lote inteiro
+  c.custo_boitel_acordado, -- R$/cab/dia; parcela do custo boitel, fora da cobrança
+  c.recebimento AS recebimento_lote -- total recebido do lote (R$); não somar entre os dias
 FROM entradas AS e
 JOIN lotes AS l
   ON l.fazenda_id = e.fazenda_id AND l.lote_id = e.lote_id
+LEFT JOIN `confi-5c988.confi.lotes` AS c
+  ON c.fazenda_id = e.fazenda_id AND c.lote_id = e.lote_id
 LEFT JOIN fazendas AS f
   ON f.fazenda_id = e.fazenda_id
 LEFT JOIN peso_entrada AS p

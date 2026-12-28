@@ -3,8 +3,8 @@
  *
  * O que não pode quebrar: as diárias na mesma convenção do Resultado Lote (o
  * Lote 2 da planilha dá 5837), a diária apurada somando comida + custo
- * operacional + custo boitel, a diária acordada valendo no lugar da apurada, o
- * adicional do lote cobrado por dia com animais, o saldo a receber e a tela
+ * operacional + custo boitel, o custo boitel acordado sem mexer no valor cobrado,
+ * o adicional do lote cobrado por dia com animais, o saldo a receber e a tela
  * Boitel fechada para quem não a tem em `telasRestritas`.
  *
  * Rodar:  npx tsx scripts/verificar-boitel.ts
@@ -118,8 +118,7 @@ perto("comida", apurada.alimentacao, 87590.07, 2);
 perto("custo operacional = diárias × R$ 2,00", apurada.operacional, 11674, 2);
 perto("custo boitel = diárias × R$ 1,50", apurada.boitel, 8755.5, 2);
 perto("diária apurada", apurada.diariaApurada, 108019.57 / 5837);
-perto("diária cobrada é a apurada", apurada.diariaCobrada, 108019.57 / 5837);
-checar("sem diária acordada", apurada.acordada, false);
+perto("sem custo boitel acordado", apurada.boitelAcordado, 0, 2);
 perto("valor das diárias", apurada.valorDiarias, 108019.57, 2);
 perto("sem adicional", apurada.adicional, 0, 2);
 perto("total devido", apurada.total, 108019.57, 2);
@@ -137,24 +136,19 @@ perto("adicional = dias com animais × R$ 50,00", comAdicional.adicional, 3300, 
 perto("adicional não entra na diária apurada", comAdicional.diariaApurada, 108019.57 / 5837);
 perto("total = diárias + adicional", comAdicional.total, 111319.57, 2);
 
-console.log("\nDiária acordada");
-const acordada = calcularCobrancaBoitel(
+console.log("\nCusto boitel acordado (informativo, fora da cobrança)");
+const acordado = calcularCobrancaBoitel(
   movsLote2,
   87590.07,
-  custos({ custoOperacional: 2, custoBoitel: 1.5, custoAdicionalDia: 50, custoBoitelAcordado: 20 }),
+  custos({ custoOperacional: 2, custoBoitel: 6, custoAdicionalDia: 50, custoBoitelAcordado: 3 }),
   0,
   "2026-12-24"
 );
-checar("cobrança pela acordada", acordada.acordada, true);
-perto("diária cobrada é a acordada", acordada.diariaCobrada, 20);
-perto("diária apurada segue calculada", acordada.diariaApurada, 108019.57 / 5837);
-perto("valor das diárias = diárias × R$ 20,00", acordada.valorDiarias, 116740, 2);
-perto("adicional soma por fora da acordada", acordada.total, 120040, 2);
-checar(
-  "acordada zero não vale",
-  calcularCobrancaBoitel(movsLote2, 87590.07, custos({ custoBoitelAcordado: 0 }), 0, "2026-12-24").acordada,
-  false
-);
+perto("boitel acordado = diárias × R$ 3,00", acordado.boitelAcordado, 17511, 2);
+perto("custo boitel segue pelo valor cheio", acordado.boitel, 35022, 2);
+perto("valor das diárias não muda com o acordado", acordado.valorDiarias, 134286.07, 2);
+perto("diária apurada não muda com o acordado", acordado.diariaApurada, 134286.07 / 5837);
+perto("total não muda com o acordado", acordado.total, 137586.07, 2);
 
 console.log("\nRecebimentos e saldo");
 const parcial = calcularCobrancaBoitel(movsLote2, 87590.07, custos({ custoOperacional: 2, custoBoitel: 1.5 }), 50000, "2026-12-24");

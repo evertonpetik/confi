@@ -28,7 +28,7 @@ export type ConfigBoitel = {
   custoBoitel: number;
   /** R$/dia do lote inteiro. */
   custoAdicionalDia: number;
-  /** Diária fechada com o dono (R$/cab/dia); `null` = cobra a diária apurada. */
+  /** Parcela acordada do custo boitel (R$/cab/dia), informativa; `null` = não informada. */
   custoBoitelAcordado: number | null;
 };
 

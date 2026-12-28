@@ -208,12 +208,12 @@ ID = `${Date.now()}_u` (usuário) ou `_a` (assistente).
 | loteId, loteNumero, raca, categoria, pesoProjetadoSistema | nullable |
 
 ### 6.2.1 `boitel/{loteId}` — ID = ID do lote
-Valores de cobrança do lote de boitel. Ficam fora do documento do lote para que a tela Lotes, o espelho do BigQuery (`bqLotes`) e a carga offline não carreguem valores que só alguns usuários podem ver. Documento ausente = sem custos lançados (zeros). Apagado junto com o lote.
+Valores de cobrança do lote de boitel. Ficam fora do documento do lote para que a tela Lotes e a carga offline não carreguem valores que só alguns usuários podem ver. Documento ausente = sem custos lançados (zeros). Apagado junto com o lote. **Vão para o BigQuery** (gatilhos `bqBoitel` e `bqBoitelRecebimentos`, view `lotes` — [04 §4.1](./04-integracoes-e-backend.md)): quem tem acesso ao dataset ou ao dashboard do Power BI vê esses valores, independentemente do acesso restrito à tela Boitel.
 | Campo | Tipo | Descrição |
 | --- | --- | --- |
 | custoBoitel | number | R$/cab/dia, somado à diária |
 | custoAdicionalDia | number | R$/dia do lote inteiro |
-| custoBoitelAcordado | number \| null | Diária fechada com o dono (R$/cab/dia); `null` = cobra a diária apurada |
+| custoBoitelAcordado | number \| null | Parcela do custo boitel combinada como diária do boitel (R$/cab/dia); informativa, não entra na cobrança; `null` = não informada |
 | atualizadoEm | string ISO | |
 
 **`boitel/{loteId}/recebimentos/{id}`**

@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | Vercel (`confi-gilt.vercel.app`) | Web build do app (`dist/`) + `api/*` | Node 18+/Edge |
 | Firebase Functions (`southamerica-east1`) | `consultarGTA`, `resolverCaptchaSintegra`, `extrairTextoGta` | Node (v2 `onRequest`) |
-| Firebase Functions (`us-central1`) | `bqFazendas`, `bqLotes`, `bqLotesMovimentacoes`, `bqHistoricoMapaTrato` | Node 22 (v2 `onDocumentWritten`) |
-| BigQuery (dataset `confi`, US) | Espelho do Firestore + view `relatorio_historico` para o Power BI | — |
+| Firebase Functions (`us-central1`) | `bqFazendas`, `bqLotes`, `bqLotesMovimentacoes`, `bqHistoricoMapaTrato`, `bqBoitel`, `bqBoitelRecebimentos`, `bqParametros` | Node 22 (v2 `onDocumentWritten`) |
+| BigQuery (dataset `confi`, US) | Espelho do Firestore + views `relatorio_historico` e `lotes` para o Power BI | — |
 | Firebase | Firestore, Auth, Storage | — |
 | Meta | WhatsApp Cloud API (Graph) | — |
 | Anthropic | Messages API | — |
@@ -61,21 +61,24 @@ Observação de concorrência: `setCurrentFazendaId` é variável de módulo; o 
 | `consultarGTA` | 120 s, 256 MiB | Abre sessão no portal do MAPA, resolve reCAPTCHA v2 via Capsolver (`createTask`/`getTaskResult`, polling 3 s × 30), submete o código de barras e parseia o HTML em `GTAData` (identificação, espécie, emissão, origem, destino, animais[], totalAnimais) |
 | `resolverCaptchaSintegra` | 120 s, 256 MiB | Resolve o reCAPTCHA do SEFAZ-MS e devolve `{token}` (CORS habilitado; chamada direta do app) |
 | `extrairTextoGta` | 60 s, 512 MiB | Recebe até 20 PDFs em base64, descomprime streams FlateDecode (`zlib`) e extrai operadores de texto → `{resultados: [{indice, texto|erro}]}` |
-| `bqFazendas`, `bqLotes`, `bqLotesMovimentacoes`, `bqHistoricoMapaTrato` | `us-central1`, 256 MiB, retry | Gatilhos `onDocumentWritten`: cada alteração vira uma linha em `<tabela>_raw_changelog` no BigQuery (§4.1) |
+| `bqFazendas`, `bqLotes`, `bqLotesMovimentacoes`, `bqHistoricoMapaTrato`, `bqBoitel`, `bqBoitelRecebimentos`, `bqParametros` | `us-central1`, 256 MiB, retry | Gatilhos `onDocumentWritten`: cada alteração vira uma linha em `<tabela>_raw_changelog` no BigQuery (§4.1) |
 
 ### 4.1 Espelho no BigQuery (Power BI)
 
-Dataset `confi-5c988.confi` (US). As coleções `fazendas`, `lotes`, `lotes/*/movimentacoes` e `historicoMapaTrato` são espelhadas em tempo real pelos gatilhos `bq*`.
+Dataset `confi-5c988.confi` (US). As coleções `fazendas`, `lotes`, `lotes/*/movimentacoes`, `historicoMapaTrato`, `boitel`, `boitel/*/recebimentos` e `parametros` são espelhadas em tempo real pelos gatilhos `bq*` (tabelas `fazendas`, `lotes`, `lotes_movimentacoes`, `historico_mapa_trato`, `boitel`, `boitel_recebimentos` e `parametros`).
 
 | Objeto | Origem | Conteúdo |
 | --- | --- | --- |
 | `<tabela>_raw_changelog` | gatilhos `bq*` + `scripts/bigquery-backfill.js` | Uma linha por alteração: `timestamp`, `event_id`, `document_path`, `operation` (`CREATE`/`UPDATE`/`DELETE`/`IMPORT`), `data` (documento em JSON) |
 | `<tabela>_raw_latest` | `docs/bigquery/setup.sql` | View com o estado atual de cada documento |
-| `relatorio_historico` | `docs/bigquery/relatorio-historico.sql` | View com o Relatório Histórico (mesmas regras de `relatorioHistoricoLotes.ts`), filtrada para a fazenda `zumNVjjrlKxidHRPHjVv`; é a tabela lida pelo Power BI |
+| `relatorio_historico` | `docs/bigquery/relatorio-historico.sql` | View com o Relatório Histórico (mesmas regras de `relatorioHistoricoLotes.ts`), filtrada para a fazenda `zumNVjjrlKxidHRPHjVv`; é a tabela lida pelo Power BI. No fim da lista de colunas traz os dados do lote vindos da view `lotes` (`produtor`, `status`, `modalidade`, `custo_operacional`, `custo_boitel`, `custo_adicional_dia`, `custo_boitel_acordado`, `recebimento_lote`), repetidos em todas as linhas do lote — `recebimento_lote` é o total do lote e não pode ser somado entre os dias |
+| `lotes` | `docs/bigquery/lotes.sql` | View com uma linha por lote da mesma fazenda, equivalente à aba "Lotes" da planilha do dashboard: `lote` ("Lote N", a mesma chave do `relatorio_historico`), `produtor`, `status` (Ativo/Inativo), `modalidade` (Boitel/Gado Próprio), `recebimento` (soma dos recebimentos), `custo_operacional` (do lote ou, sem ele, o parâmetro da fazenda), `custo_boitel`, `custo_adicional_dia` e `custo_boitel_acordado` (os do boitel e o recebimento só para lote de boitel; zero nos demais) |
 
-Mudou uma regra em `relatorioHistoricoLotes.ts`? Replique no `.sql` e rode-o de novo. Os documentos anteriores ao deploy dos gatilhos entraram pelo `scripts/bigquery-backfill.js` (reexecutável).
+Mudou uma regra em `relatorioHistoricoLotes.ts`, `custoOperacionalDoLote` ou na leitura dos custos do boitel? Replique no `.sql` e rode-o de novo — `lotes.sql` antes de `relatorio-historico.sql`, que lê a view `lotes`. Os documentos anteriores ao deploy dos gatilhos entraram pelo `scripts/bigquery-backfill.js` (reexecutável; aceita a lista de tabelas a exportar).
 
-Deploy sempre com `--only functions:<nome>`: a função `consultarSintegra` está publicada mas não existe neste código-fonte, e um deploy geral com `--force` a apagaria.
+Os valores do boitel são de acesso restrito no app (tela Boitel), mas no BigQuery ficam visíveis para quem tem acesso ao dataset ou ao dashboard.
+
+Deploy sempre com `--only functions:<nome>`: a função `consultarSintegra` está publicada mas não existe neste código-fonte, e um deploy geral com `--force` a apagaria. Gatilho `bq*` novo pede `--force` (confirma a política de reexecução); junto com `--only`, não toca nas outras funções.
 
 ---
 
